@@ -5,7 +5,7 @@
   const Chords = global.Chords;
   // Версия парсера: записывается в песню при разборе (song.parserVersion). Меняется при изменении правил разбора —
   // тогда в редакторе видно, что песня разобрана старой версией, и её можно «Переразобрать заново» из исходника.
-  const VERSION = 3;
+  const VERSION = 4;
 
   // ---------- нормализация ----------
   function expandTabs(line) {
@@ -97,12 +97,12 @@
   }
 
   // ---------- пометки повтора: «x2», «(2 раза)» ----------
-  const RE_REPEAT_ONLY = /^[(\[]?\s*(?:[xх×]\s*\d+|\d+\s*раз[а]?)\s*[)\]]?\s*[.!]?$/i;
-  const RE_TRAIL_REPEAT = /\s+[(\[]?\s*(?:[xх×]\s*\d+|\d+\s*раз[а]?)\s*[)\]]?\s*$/i;
-  const RE_BRACKET_REPEAT = /^(?:[xх×]\s*(\d+)|(\d+)\s*раз[а]?)$/i;
+  const RE_REPEAT_ONLY = /^[(\[]?\s*(?:[xх×]\s*\d+|\d+\s*[xх×]|\d+\s*раз[а]?)\s*[)\]]?\s*[.!]?$/i;
+  const RE_TRAIL_REPEAT = /\s+[(\[]?\s*(?:[xх×]\s*\d+|\d+\s*[xх×]|\d+\s*раз[а]?)\s*[)\]]?\s*$/i;
+  const RE_BRACKET_REPEAT = /^(?:[xх×]\s*(\d+)|(\d+)\s*[xх×]|(\d+)\s*раз[а]?)$/i;
   function repeatCount(s) {
-    const m = /(?:[xх×]\s*(\d+)|(\d+)\s*раз)/i.exec(String(s));
-    const n = m ? parseInt(m[1] || m[2], 10) : 1;
+    const m = /(?:[xх×]\s*(\d+)|(\d+)\s*[xх×]|(\d+)\s*раз)/i.exec(String(s));
+    const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1;
     return Math.min(12, Math.max(1, n || 1));
   }
   // «Ты держишь мир в руке Своей.  x2» → {text:'Ты держишь мир в руке Своей.', repeat:2}
@@ -116,8 +116,9 @@
   }
 
   // ---------- секции ----------
-  const SECTION_WORDS = 'куплет|припев|бридж|мост|вступление|проигрыш|концовка|кода|интро|аутро|предприпев|пред-?припев|пре-?припев|пред-?хорус|пре-?хорус|вставка|переход|речитатив|молитва|скит|тег|verse|chorus|bridge|intro|outro|interlude|pre-?chorus|tag|ending|refrain|vamp|instrumental|купл|прип';
-  const SECTION_RE = new RegExp('^(?:\\d+\\s*)?(?:пред\\s*)?(?:' + SECTION_WORDS + ')(?:\\s*\\d+)?$', 'i');
+  // Секции RU/UA/PL/EN: приспів, вступ, програш, міст, закінчення; zwrotka, refren, wstęp, mostek… (и без диакритики).
+  const SECTION_WORDS = 'куплет|припев|бридж|мост|вступление|проигрыш|концовка|кода|интро|аутро|предприпев|пред-?припев|пре-?припев|пред-?хорус|пре-?хорус|вставка|переход|речитатив|молитва|скит|тег|соло|финал|приспів|передприспів|перед-?приспів|вступ|програш|міст|закінчення|фінал|повтор|zwrotka|refren|przedrefren|przed-?refren|wstęp|wstep|mostek|most|zakończenie|zakonczenie|finał|przejście|przejscie|verse|chorus|bridge|intro|outro|interlude|pre-?chorus|tag|ending|refrain|vamp|instrumental|solo|final|купл|прип';
+  const SECTION_RE = new RegExp('^(?:\\d+\\s*)?(?:пред\\s*)?(?:' + SECTION_WORDS + ')(?:\\s*\\d+[a-zа-яіїє]?)?$', 'i');
 
   // Заголовок секции с подробностями: {title, repeat, marker} или null.
   // Понимает «Куплет 1:», «Припев:», «[Бридж]», «(Припев)», «Припев (2 раза):», «Бридж — 2 раза», «Куплет 1 (x2)».
@@ -131,15 +132,18 @@
     const hasColon = /[:：]\s*$/.test(s);
     s = s.replace(/[:：.\s]+$/, '').trim();
     let repeat = 1, hadRepeat = false;
-    const repRe = /\s*[—–-]?\s*\(?\s*(?:[xх×]\s*(\d+)|(\d+)\s*раз[а]?)\s*\)?\s*$/i;
+    const repRe = /\s*[—–-]?\s*\(?\s*(?:[xх×]\s*(\d+)|(\d+)\s*[xх×]|(\d+)\s*раз[а]?)\s*\)?\s*$/i;
     let m;
     while ((m = repRe.exec(s)) !== null) {
-      const n = parseInt(m[1] || m[2], 10) || 1;
+      const n = parseInt(m[1] || m[2] || m[3], 10) || 1;
       if (n >= 1 && n <= 12) { repeat = Math.max(repeat, n); hadRepeat = true; }
       s = s.slice(0, m.index).replace(/[\s—–-]+$/, '').trim();
       if (!s) break;
     }
     if (!s) return null;
+    // «[Припев] (2 раза)»: повтор уже снят выше, скобки вокруг названия снимаем здесь.
+    if (/^\[[^\[\]]+\]$/.test(s)) { s = s.slice(1, -1).trim(); bracketed = true; }
+    else if (/^\([^()]+\)$/.test(s)) { s = s.slice(1, -1).trim(); bracketed = true; }
     const normalized = s.replace(/\s+/g, ' ');
     if (!SECTION_RE.test(normalized)) return null;
     const title = normalized.charAt(0).toUpperCase() + normalized.slice(1);
@@ -565,6 +569,47 @@
     return { b: b, h: h, mixed: b > 0 && h > 0 };
   }
 
+  // Составная мета-шапка одной строкой: «Тональность: Am (капо 2)», «Key: G, Capo 3, BPM 72»,
+  // «Темп: 72, размер 6/8», «BPM: 76». Возвращает {key,capo,tempo,timeSig} или null, если строка —
+  // не чистая шапка (в ней есть обычный текст: такую строку не съедаем).
+  function parseMetaLine(line, notation) {
+    const s = String(line || '').trim();
+    if (!s || s.length > 90) return null;
+    if (!/(тональность|тональність|тон|key|tonacja|капо|capo|bpm|темп|tempo|размер|розмір|метр|metrum)/i.test(s)) return null;
+    const out = {};
+    let rest = ' ' + s + ' ';
+    const take = (re, fn) => {
+      const m = re.exec(rest);
+      if (!m) return false;
+      fn(m);
+      rest = rest.slice(0, m.index) + ' ' + rest.slice(m.index + m[0].length);
+      return true;
+    };
+    take(/(?:тональность|тональність|тон|key|tonacja)\s*[:=]?\s*([A-H][#b♯♭]?m?)\b/i, m => {
+      const k = Chords.normalizeKey(m[1], notation);
+      if (k) out.key = k;
+    });
+    take(/(?:каподастр|капо|capo)\s*[:=]?\s*(\d{1,2})\b/i, m => {
+      const n = parseInt(m[1], 10);
+      if (n >= 0 && n <= 12) out.capo = String(n);
+    });
+    take(/(?:bpm|темп|tempo)\s*[:=]?\s*(\d{2,3})\b/i, m => {
+      const n = parseInt(m[1], 10);
+      if (n >= 30 && n <= 260) out.tempo = String(n);
+    });
+    take(/\b(\d{2,3})\s*bpm\b/i, m => {
+      const n = parseInt(m[1], 10);
+      if (!out.tempo && n >= 30 && n <= 260) out.tempo = String(n);
+    });
+    take(/(?:размер|розмір|метр|metrum|time(?:\s*signature)?)\s*[:=]?\s*(\d{1,2}\s*\/\s*\d{1,2})\b/i, m => {
+      out.timeSig = m[1].replace(/\s+/g, '');
+    });
+    if (!Object.keys(out).length) return null;
+    // Остаток должен быть только разделителями: иначе это предложение, а не шапка.
+    if (/[\p{L}\p{N}]/u.test(rest.replace(/\bbpm\b/gi, ''))) return null;
+    return out;
+  }
+
   function prepareImport(raw, opts) {
     const original = String(raw || '');
     const optNotation = (opts && opts.notation === 'en') ? 'en' : 'ru';
@@ -589,6 +634,7 @@
         if (dn === 'key') { const k = Chords.normalizeKey(dv, optNotation); if (k && !meta.key) meta.key = k; stats.metaLines++; continue; }
         if (dn === 'capo') { const n = parseInt(dv, 10); if (n >= 0 && n <= 12) { if (meta.capo === undefined) meta.capo = String(n); stats.metaLines++; continue; } }
         if (dn === 'tempo' || dn === 'bpm') { const n = parseInt(dv, 10); if (n >= 30 && n <= 260) { if (meta.tempo === undefined) meta.tempo = String(n); stats.metaLines++; continue; } }
+        if (dn === 'time' || dn === 'timesig' || dn === 'time_signature' || dn === 'metre' || dn === 'meter') { if (/^\d{1,2}\/\d{1,2}$/.test(dv)) { if (!meta.timeSig) meta.timeSig = dv; stats.metaLines++; continue; } }
         if (isCommentDirective(dn)) { if (dv) { if (kept.length && kept[kept.length - 1] !== '') kept.push(''); kept.push('{comment: ' + dv + '}'); } continue; }
         if (CP_START[dn] !== undefined) {
           const si = sectionInfo(dv);
@@ -604,6 +650,14 @@
         stats.metaLines++; continue; // прочие служебные директивы ({x_…}, {new_page}…) не показываем
       }
       if (!chordLineTokens(line) && !extractInline(line) && !isTabsLine(line)) {
+        const composite = parseMetaLine(line, optNotation);
+        if (composite) {
+          if (composite.key && !meta.key) meta.key = composite.key;
+          if (composite.capo !== undefined && meta.capo === undefined) meta.capo = composite.capo;
+          if (composite.tempo && meta.tempo === undefined) meta.tempo = composite.tempo;
+          if (composite.timeSig && !meta.timeSig) meta.timeSig = composite.timeSig;
+          stats.metaLines++; continue;
+        }
         if ((mm = META_AUTHOR_RE.exec(line))) { if (!author) author = mm[2].trim(); stats.metaLines++; continue; }
         if ((mm = META_KEY_RE.exec(line))) { const k = Chords.normalizeKey(mm[2], optNotation); if (k) { if (!meta.key) meta.key = k; stats.metaLines++; continue; } }
         if ((mm = META_CAPO_RE.exec(line))) { const n = parseInt(mm[2], 10); if (n >= 0 && n <= 12) { if (meta.capo === undefined) meta.capo = String(n); stats.metaLines++; continue; } }
@@ -656,6 +710,42 @@
     return { text: body, title: title, author: author, url: url, meta: meta, stats: stats };
   }
 
+
+  // OpenSong (XML): <song><title>…<author>…<lyrics>[V1]\n. C       G\n Текст…
+  // Строка аккордов в OpenSong начинается с точки, секция — [V1]/[C]/[B] в квадратных скобках.
+  // Возвращает {title, author, ccli, key, tempo, text} или null, если это не OpenSong.
+  function parseOpenSong(xml) {
+    const src = String(xml || '');
+    if (!/<song[\s>]/i.test(src) || !/<lyrics>/i.test(src)) return null;
+    const tag = (name) => {
+      const m = new RegExp('<' + name + '>([\\s\\S]*?)</' + name + '>', 'i').exec(src);
+      return m ? decodeEntities(m[1].replace(/<[^>]+>/g, '')).trim() : '';
+    };
+    const SEC = { V: 'Куплет', C: 'Припев', B: 'Бридж', P: 'Предприпев', I: 'Вступление', E: 'Окончание', T: 'Тэг', O: 'Проигрыш' };
+    const out = [];
+    for (const rawLine of tag('lyrics').split(/\r?\n/)) {
+      const line = rawLine.replace(/\s+$/, '');
+      const sec = /^\[([A-Za-z])(\d*)\]\s*$/.exec(line.trim());
+      if (sec && SEC[sec[1].toUpperCase()]) {
+        out.push('', SEC[sec[1].toUpperCase()] + (sec[2] ? ' ' + sec[2] : ''));
+      } else if (/^\./.test(line)) {
+        out.push(line.slice(1)); // аккорды над словами — как обычная строка аккордов
+      } else if (/^ /.test(line)) {
+        out.push(line.slice(1));
+      } else if (/^;/.test(line)) {
+        continue; // комментарий OpenSong
+      } else {
+        out.push(line);
+      }
+    }
+    const text = out.join('\n').replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n').trim();
+    if (!text) return null;
+    return {
+      title: tag('title'), author: tag('author'), ccli: tag('ccli'),
+      key: tag('key'), tempo: parseInt(tag('tempo'), 10) || 0, text: text
+    };
+  }
+
   // Совместимость: старый splitMeta возвращает то же, что prepareImport.
   function splitMeta(raw) { return prepareImport(raw); }
 
@@ -663,6 +753,6 @@
     normalizeInput, htmlToText, decodeEntities, fixMixedLetters, sectionTitle, sectionInfo, isTabsLine,
     isChordLine, chordLineTokens, extractInline, splitTrailingChords, stripTrailRepeat, parseBody,
     toSections, serialize, plainText, alignChords, inferKey, prepareImport, splitMeta, isJunkLine,
-    directive, commentInfo, detectNotation, VERSION
+    directive, commentInfo, detectNotation, parseMetaLine, parseOpenSong, VERSION
   };
 })(typeof window !== 'undefined' ? window : globalThis);
