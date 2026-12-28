@@ -887,3 +887,72 @@ input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; disp
 .prof-opt.on .po-mark { background: var(--accent); border-color: var(--accent); }
 .prof-opt .po-mark svg { width: 15px; height: 15px; }
 .prof-note { margin: 8px 4px 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+
+/* ---------- v1.3: роли, живая сцена по шагам, простой импорт ---------- */
+.iconbtn.sm { width: 44px; height: 44px; }
+.seg button { min-height: 44px; }
+.song-tools .seg button { height: 44px; }
+.pill { height: 44px; padding: 0 12px; }
+.pill.sm { height: 44px; }
+.btn.sm { min-height: 44px; padding: 8px 14px; }
+.searchbox .mic-btn { width: 44px; height: 44px; }
+.role-line { padding-bottom: 8px; }
+.role-pill { border-color: rgba(242, 178, 92, .45); color: var(--accent); }
+.set-summary { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 0 4px 8px; }
+.set-summary b { font-size: 17px; }
+.set-summary span { color: var(--muted); font-size: 13px; }
+.row-actions .has-item { color: var(--accent); }
+.recog-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.recog-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 18px; background: var(--bg-3); border: 1px solid var(--line); font-size: 13.5px; font-weight: 650; color: var(--text-2); }
+.recog-chip.sec { color: var(--accent); border-color: rgba(242, 178, 92, .4); }
+.dup-note { border-color: rgba(242, 178, 92, .55); }
+details.set-more { margin: 10px 0; }
+details.set-more > summary { min-height: 44px; display: flex; align-items: center; padding: 6px 4px; font-weight: 700; color: var(--text-2); cursor: pointer; }
+.set-example-wrap { padding: 8px 4px 2px; }
+.set-example { line-height: 1.25; font-weight: 650; }
+.set-example .se-chord { display: block; color: var(--chord); font-family: var(--mono); font-weight: 750; }
+.struct-meta { font-size: 15px; color: var(--muted); margin: 2px 0 14px; line-height: 1.45; }
+.structure-page .rm-step { min-height: 56px; }
+.pp-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 300px; overflow-y: auto; margin: 0 0 12px; padding: 2px; }
+.pp-slide { background: #05070a; color: #f4f6fa; border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px; text-align: center; font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; justify-content: center; min-height: 92px; }
+html[data-theme="day"] .pp-slide { background: #10141c; }
+.print-song { break-inside: avoid; margin-bottom: 28px; }
+
+/* сцена: шапка, чипы шагов, следующая секция */
+#stage .stage-content { padding-top: calc(112px + var(--safe-t)); padding-bottom: calc(96px + var(--safe-b)); }
+#stage .stage-bar .title { display: flex; flex-direction: column; gap: 1px; }
+#stage .stage-meta { font-size: 12.5px; color: #9aa6b8; font-weight: 550; }
+#stage .stage-chips { position: absolute; left: 0; right: 0; top: calc(58px + var(--safe-t)); z-index: 3; display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 8px; scrollbar-width: none; transition: opacity .2s; }
+#stage .stage-chips::-webkit-scrollbar { display: none; }
+#stage .stage-chips.hidden { opacity: 0; pointer-events: none; }
+#stage .stage-chip { flex: none; min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #c8d2e0; font-size: 14px; font-weight: 700; }
+#stage .stage-chip.on { background: #f2b25c; border-color: transparent; color: #1c1408; }
+#stage .stage-foot { justify-content: space-between; gap: 10px; background: linear-gradient(0deg, rgba(5,7,10,.98) 55%, rgba(5,7,10,0)); }
+#stage .stage-nav { width: 56px; height: 52px; flex: none; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #f4f6fa; display: grid; place-items: center; }
+#stage .stage-nav svg { width: 26px; height: 26px; }
+#stage .stage-next { flex: 1; min-width: 0; text-align: center; }
+#stage .stage-next-label { font-size: 16px; font-weight: 750; color: #ffd28a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stage .stage-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: .35em; }
+#stage .stage-sec-title { font-size: .62em; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #f2b25c; }
+#stage .stage-sec-cue { font-size: .5em; font-weight: 750; color: #ffd28a; background: rgba(242,178,92,.16); border: 1px solid rgba(242,178,92,.45); padding: .18em .55em; border-radius: 999px; }
+#stage .stage-structure { text-align: center; padding-top: 6vh; }
+#stage .stage-step-title { font-size: 1.7em; font-weight: 850; line-height: 1.1; color: #f4f6fa; }
+#stage .stage-tempo { font-size: .8em; color: #9aa6b8; margin-top: .4em; font-variant-numeric: tabular-nums; }
+#stage .stage-cue { font-size: .85em; font-weight: 800; color: #ffd28a; margin-top: .7em; }
+#stage .stage-marks { font-size: .55em; color: #c8d2e0; margin-top: 1em; line-height: 1.7; }
+#stage .stage-empty { text-align: center; color: #9aa6b8; padding-top: 18vh; font-size: .7em; }
+/* сцена для гитары/клавиш/баса: аккорды видны */
+#stage .stage-content.role-musician .line, #stage .stage-content.role-keys .line, #stage .stage-content.role-bass .line { display: flex; }
+#stage .stage-content.role-musician .line.plain, #stage .stage-content.role-keys .line.plain, #stage .stage-content.role-bass .line.plain { display: block; }
+#stage .stage-content.role-musician .w, #stage .stage-content.role-keys .w, #stage .stage-content.role-bass .w { display: inline-flex; }
+#stage .stage-content.role-musician .w .cs, #stage .stage-content.role-keys .w .cs, #stage .stage-content.role-bass .w .cs { display: flex; }
+#stage .stage-content.role-musician .w.tail, #stage .stage-content.role-keys .w.tail, #stage .stage-content.role-bass .w.tail { display: inline-flex; }
+#stage .stage-content.role-musician .line.chordline, #stage .stage-content.role-keys .line.chordline, #stage .stage-content.role-bass .line.chordline { display: flex; }
+#stage .stage-content .w .c { font-size: var(--chord-fs, .58em); color: #7fd4c1; }
+.song-list > li { min-width: 0; }
+.song-list > li > li { flex: 1; min-width: 0; list-style: none; }
+.row-actions { flex: none; display: flex; align-items: center; }
+.role-line { flex-wrap: wrap; }
+.song-list > li > li > .song-row { width: 100%; }
+#stage .stage-bar .title { display: block; }
+#stage .stage-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,5 +1,5 @@
 /* Пюпитр — service worker: офлайн-кэш приложения. */
-const VERSION = 'pyupitr-v1.2.23';
+const VERSION = 'pyupitr-v1.3.0';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './js/audio.js',
   './js/voice.js',
   './js/share.js',
+  './js/pro6.js',
   './js/store.js',
   './js/fuzzy.js',
   './js/app.js',
