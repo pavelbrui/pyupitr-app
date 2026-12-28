@@ -61,7 +61,11 @@
     calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
     history: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4.5V8.5h4"/><path d="M12 8v4.2l2.6 1.8"/>',
     sort: '<path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/>',
-    tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7L3.5 12.2z"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/>'
+    tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7L3.5 12.2z"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/>',
+    filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    share: '<path d="M12 15V4M8 7.5L12 3.5l4 4"/><path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"/>',
+    loop: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3.5v4h-4"/>',
+    order: '<path d="M8 5v14M5 16l3 3 3-3"/><path d="M16 19V5M13 8l3-3 3 3"/>'
   };
 
   function icon(name) {
@@ -138,11 +142,11 @@
 
   // ============================================================ состояние интерфейса
   const ui = {
-    tab: 'songs', setId: null, picking: false, query: '', tagFilter: null,
+    tab: 'songs', setId: null, picking: false, query: '', tagFilter: null, setEdit: false,
     layer: null,           // {type:'song', songId} | {type:'add', ...} | {type:'edit', songId, ...}
     page: 0, pages: 1, mode: null, partId: null,
     setContext: null,      // id списка, из которого открыта песня
-    stage: { open: false, page: 0, pages: 1, barHidden: false, songId: null },
+    stage: { open: false, page: 0, pages: 1, barHidden: false, songId: null, step: 0, loop: false, showAll: false },
     auto: { on: false, raf: 0, last: 0 },
     autoNext: { timer: 0 },
     installPrompt: null,
@@ -244,88 +248,124 @@
     clear(home);
     const st = Store.get();
     const count = st.songs.length;
+    const isSongs = ui.tab === 'songs';
 
+    // Шапка одна на оба раздела: бренд и настройки. Всё остальное из прежнего
+    // меню «⋯» живёт в настройках (Данные / Помощь) — дублей входов нет.
     home.append(
       h('header', { class: 'topbar' },
         h('div', { class: 'brand' },
           h('div', { class: 'brand-mark' }, icon('stand')),
           h('div', null,
             h('div', { class: 'brand-name' }, 'Пюпитр'),
-            h('div', { class: 'brand-sub' }, count ? count + ' ' + plural(count, 'песня', 'песни', 'песен') : 'Песенник группы прославления')
+            h('div', { class: 'brand-sub' }, isSongs
+              ? (count ? count + ' ' + plural(count, 'песня', 'песни', 'песен') : 'Песенник группы прославления')
+              : 'Список на служение')
           )
         ),
-        h('button', { class: 'iconbtn menu-btn' + (whatsNewSeen() ? '' : ' has-new'), 'aria-label': 'Меню', 'data-new': whatsNewSeen() ? null : '1', onclick: openHomeMenu }, icon('more'))
+        h('button', { class: 'iconbtn menu-btn' + (whatsNewSeen() ? '' : ' has-new'), 'aria-label': whatsNewSeen() ? 'Настройки' : 'Настройки, есть новое', onclick: openSettings }, icon('settings'))
       )
     );
 
-    // поиск
-    const input = h('input', {
-      type: 'search', placeholder: 'Поиск по названию, автору, словам', 'aria-label': 'Поиск песен',
-      value: ui.query, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search'
-    });
-    const clearBtn = h('button', { class: 'clear', 'aria-label': 'Очистить поиск', hidden: !ui.query, onclick: () => { ui.query = ''; ui.voice = null; input.value = ''; clearBtn.hidden = true; input.focus(); updateList(); } }, icon('x'));
-    input.addEventListener('input', () => { ui.query = input.value; ui.voice = null; clearBtn.hidden = !ui.query; updateList(); });
-    // Голосовой поиск: кнопка микрофона в строке поиска. Если браузер не умеет распознавать речь — кнопки нет.
-    // В «Служении» без выбора песен поиск не работает — там и микрофона нет.
-    const micBtn = (speechCtor() && window.VoiceSearch && (ui.tab === 'songs' || ui.picking))
-      ? h('button', { class: 'mic-btn', type: 'button', 'aria-label': 'Голосовой поиск', 'aria-pressed': 'false', onclick: () => toggleVoiceSearch() }, icon('mic'))
-      : null;
-    home.append(h('div', { class: 'searchbar' }, h('div', { class: 'searchbox' }, icon('search'), input, micBtn, clearBtn)));
-
-    // сортировка списка песен
-    if (ui.tab === 'songs') {
-      const cur = S().sort || 'title';
-      const tags = Store.allTags();
-      if (ui.tagFilter && !tags.some(t => t.key === ui.tagFilter)) ui.tagFilter = null;
-      home.append(h('div', { class: 'tabs-line sort-line' },
-        h('button', { class: 'pill' + (cur !== 'title' ? ' on' : ''), 'aria-label': 'Сортировка песен', onclick: openSortPicker },
-          icon('sort'), sortLabel(cur), icon('chevD')),
-        tags.length ? h('button', {
-          class: 'pill group-toggle' + (S().groupTags ? ' on' : ''), 'aria-pressed': String(!!S().groupTags), 'aria-label': 'Группировать по темам',
-          onclick: () => { S().groupTags = !S().groupTags; Store.saveNow(); renderHome(); }
-        }, icon('list'), 'По темам') : null
+    if (isSongs || ui.picking) {
+      // поиск + одна кнопка фильтра (сортировка и темы — в шторке, не тремя рядами)
+      const input = h('input', {
+        type: 'search', placeholder: ui.picking ? 'Найти песню для списка' : 'Поиск песни', 'aria-label': 'Поиск по названию, автору и словам',
+        value: ui.query, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search'
+      });
+      const clearBtn = h('button', { class: 'clear', 'aria-label': 'Очистить поиск', hidden: !ui.query, onclick: () => { ui.query = ''; ui.voice = null; input.value = ''; clearBtn.hidden = true; input.focus(); updateList(); } }, icon('x'));
+      input.addEventListener('input', () => { ui.query = input.value; ui.voice = null; clearBtn.hidden = !ui.query; updateList(); });
+      const micBtn = (speechCtor() && window.VoiceSearch)
+        ? h('button', { class: 'mic-btn', type: 'button', 'aria-label': 'Голосовой поиск', 'aria-pressed': 'false', onclick: () => toggleVoiceSearch() }, icon('mic'))
+        : null;
+      const filterOn = isSongs && ((S().sort && S().sort !== 'title') || ui.tagFilter || S().groupTags);
+      home.append(h('div', { class: 'searchbar' },
+        h('div', { class: 'searchbox' }, icon('search'), input, micBtn, clearBtn),
+        isSongs ? h('button', {
+          class: 'iconbtn filter-btn' + (filterOn ? ' on' : ''), 'aria-label': 'Сортировка и темы',
+          onclick: openFilterSheet
+        }, icon('filter'), filterOn ? h('span', { class: 'filter-dot', 'aria-hidden': 'true' }) : null) : null
       ));
-      // темы: фильтр по темам (если у песен уже есть темы)
-      if (tags.length) home.append(renderTagLine(tags));
+    }
+
+    if (isSongs) {
+      // Роль — одна спокойная строка. Копия библиотеки переехала в настройки
+      // (Данные): напоминание не должно спорить с песнями каждый день.
+      home.append(h('div', { class: 'tabs-line role-line' },
+        h('button', { class: 'pill role-pill', onclick: openRolePicker, 'aria-label': 'Роль в команде' },
+          icon('eye'), profileName(S().profile || 'universal'), icon('chevD')),
+        h('span', { class: 'role-hint' }, 'ваш вид песен')
+      ));
     }
 
     // список на служение: выбор списка
-    if (ui.tab === 'sets') home.append(renderSetChips());
+    if (!isSongs) home.append(renderSetChips());
 
     const wrap = h('div', { class: 'list-wrap', id: 'list-wrap' });
     home.append(wrap);
     updateList();
     wrap.scrollTop = scrollTop;
 
-    if (ui.tab === 'songs') {
-      home.append(h('button', { class: 'fab', 'aria-label': 'Добавить песню', onclick: openAdd }, icon('plus')));
-    }
-
     home.append(
       h('nav', { class: 'tabbar', 'aria-label': 'Разделы' },
-        h('button', { class: ui.tab === 'songs' ? 'on' : '', onclick: () => setTab('songs') }, icon('music'), 'Песни'),
-        h('button', { class: ui.tab === 'sets' ? 'on' : '', onclick: () => setTab('sets') }, icon('list'), 'Служение')
+        h('button', { class: ui.tab === 'songs' ? 'on' : '', 'aria-current': ui.tab === 'songs' ? 'page' : null, onclick: () => setTab('songs') }, icon('music'), 'Песни'),
+        h('button', { class: ui.tab === 'sets' ? 'on' : '', 'aria-current': ui.tab === 'sets' ? 'page' : null, onclick: () => setTab('sets') }, icon('list'), 'Служение'),
+        h('button', { onclick: openAdd }, icon('plus'), 'Добавить')
       )
     );
   }
 
-  function setTab(tab) {
-    if (ui.tab === tab) return;
-    ui.tab = tab; ui.query = ''; ui.picking = false; ui.tagFilter = null;
-    renderHome();
+  // Сортировка и темы — одна шторка вместо трёх рядов над списком.
+  function openFilterSheet() {
+    const cur = S().sort || 'title';
+    const tags = Store.allTags();
+    if (ui.tagFilter && !tags.some(t => t.key === ui.tagFilter)) ui.tagFilter = null;
+    const sortOpts = [
+      ['title', 'По названию', 'А → Я'],
+      ['recent', 'Недавно играли', 'сначала те, что звучали последними'],
+      ['oldest', 'Давно не играли', 'сначала те, что не звучали дольше всех']
+    ];
+    const nodes = [
+      menuGroup('Сортировка', sortOpts.map(([v, label, hint]) =>
+        menuRow(v === cur ? 'check' : 'sort', label, hint, () => { S().sort = v; Store.saveNow(); renderHome(); },
+          { chev: false, cls: v === cur ? 'on' : '' })))
+    ];
+    if (tags.length) {
+      nodes.push(menuGroup('Темы', [
+        h('div', { class: 'filter-tags' },
+          h('button', { class: 'pill' + (!ui.tagFilter ? ' on' : ''), onclick: () => { ui.tagFilter = null; closeDialog(); renderHome(); } }, 'Все темы'),
+          tags.map(t => h('button', {
+            class: 'pill' + (ui.tagFilter === t.key ? ' on' : ''), 'aria-pressed': String(ui.tagFilter === t.key),
+            onclick: () => { ui.tagFilter = ui.tagFilter === t.key ? null : t.key; closeDialog(); renderHome(); }
+          }, t.name, h('span', { class: 'sub' }, String(t.count))))),
+        h('div', { class: 'set-card' },
+          h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, 'Группировать по темам')),
+          h('div', { class: 'sc-ctl' }, switchBtn(!!S().groupTags, v => { S().groupTags = v; Store.saveNow(); renderHome(); }, 'Группировать по темам')))
+      ]));
+    }
+    nodes.push(h('div', { class: 'dialog-row' }, h('button', { class: 'btn primary', onclick: closeDialog }, 'Готово')));
+    openDialog('Сортировка и темы', nodes);
   }
 
-  // Строка тем над списком: «Все темы» и чипы тем со счётчиком (нажатие — фильтр).
-  function renderTagLine(tags) {
-    const row = h('div', { class: 'tabs-line tag-line', role: 'group', 'aria-label': 'Темы песен' });
-    row.append(h('button', { class: 'pill' + (!ui.tagFilter ? ' on' : ''), onclick: () => { ui.tagFilter = null; renderHome(); } }, 'Все темы'));
-    for (const t of tags) {
-      row.append(h('button', {
-        class: 'pill' + (ui.tagFilter === t.key ? ' on' : ''), 'aria-pressed': String(ui.tagFilter === t.key),
-        onclick: () => { ui.tagFilter = ui.tagFilter === t.key ? null : t.key; renderHome(); }
-      }, t.name, h('span', { class: 'sub' }, String(t.count))));
-    }
-    return row;
+  // Переключатель да/нет как в системных настройках.
+  function switchBtn(on, onChange, label) {
+    const b = h('button', {
+      type: 'button', class: 'switch' + (on ? ' on' : ''), role: 'switch',
+      'aria-checked': String(!!on), 'aria-label': label || '',
+      onclick: () => {
+        const v = !b.classList.contains('on');
+        b.classList.toggle('on', v);
+        b.setAttribute('aria-checked', String(v));
+        onChange(v);
+      }
+    }, h('span', { class: 'switch-knob', 'aria-hidden': 'true' }));
+    return b;
+  }
+
+  function setTab(tab) {
+    if (ui.tab === tab) return;
+    ui.tab = tab; ui.query = ''; ui.picking = false; ui.tagFilter = null; ui.setEdit = false;
+    renderHome();
   }
 
   function renderSetChips() {
@@ -372,7 +412,7 @@
           h('button', { class: 'btn primary', onclick: () => { ui.tagFilter = null; ui.query = ''; renderHome(); } }, 'Показать все песни')));
       }
       else if (ui.query) wrap.append(emptyState('search', 'Ничего не найдено', 'Попробуйте другое слово или очистите поиск.'));
-      else wrap.append(emptyState('stand', 'Пока нет песен', 'Нажмите «+» и вставьте текст песни с HolyChords — аккорды и куплеты разберутся сами.',
+      else wrap.append(emptyState('stand', 'Пока нет песен', 'Нажмите «Добавить песню» и вставьте текст с HolyChords — аккорды и куплеты разберутся сами.',
         h('button', { class: 'btn primary', onclick: openAdd }, icon('plus'), 'Добавить песню')));
       return;
     }
@@ -407,14 +447,16 @@
     if (s.author) subParts.push(s.author);
     if (lastPlay) subParts.push('играли ' + fmtRel(lastPlay.date));
     if (s.key) subParts.push('тон. ' + (Chords.normalizeKey(s.currentKey) || Chords.normalizeKey(s.key)));
-    if (s.tempo) subParts.push(s.tempo + ' bpm');
+    if (s.tempo) subParts.push('темп ' + s.tempo);
+    if (s.timeSig) subParts.push(s.timeSig);
+    if (Number(s.capo) > 0) subParts.push('капо ' + s.capo);
     const key = Chords.normalizeKey(s.currentKey) || Chords.normalizeKey(s.key);
     const row = h('button', {
       class: 'song-row', type: 'button',
       'aria-pressed': opts.pressed !== undefined ? String(opts.pressed) : null,
       onclick: opts.onclick || (() => openSong(s.id))
     },
-      h('span', { class: 'num' }, opts.pressed !== undefined ? null : String((index || 0) + 1)),
+      opts.num ? h('span', { class: 'num' }, String((index || 0) + 1)) : null,
       h('span', { class: 'main' },
         h('span', { class: 'title' }, s.title),
         h('span', { class: 'sub' }, subParts.join(' · ') || 'без аккордов')
@@ -424,6 +466,123 @@
       )
     );
     return h('li', null, row);
+  }
+
+
+  // Оценка длительности списка: явная длительность песни/в списке, иначе ~4 минуты на песню.
+  function setDurationMin(set) {
+    let total = 0;
+    for (const id of set.songIds || []) {
+      const song = Store.getSong(id);
+      if (!song) continue;
+      const item = Store.getSetItem(set.id, id);
+      total += Number(item.durationMin || song.durationMin) || 4;
+    }
+    return Math.round(total);
+  }
+  function openSetMenu(set) {
+    openDialog('Список «' + set.name + '»', [
+      menuGroup(null, [
+        menuRow('order', ui.setEdit ? 'Готово с порядком' : 'Изменить порядок песен', 'Стрелки вверх и вниз у каждой песни', () => { ui.setEdit = !ui.setEdit; renderHome(); }, { chev: false }),
+        menuRow('edit', 'Переименовать список', '', () => promptText('Название списка', 'Название', set.name, (name) => { Store.renameSet(set.id, name); renderHome(); }, 'Сохранить')),
+        menuRow('link', 'Поделиться с командой', 'Ссылка: песни, тональности и подсказки этого списка', () => shareSet(set)),
+        menuRow('stage', 'Презентация для ProPresenter', 'Слайды по порядку списка', () => openPPExportDialog(null, set)),
+        menuRow('printer', 'Печать списка', 'Слова, аккорды или структура — для бумаги', () => openPrintSetDialog(set))
+      ]),
+      menuGroup(null, [
+        menuRow('trash', 'Удалить список', 'Песни в библиотеке останутся', () => {
+          confirmDialog('Удалить список?', '«' + set.name + '» будет удалён. Сами песни останутся в библиотеке.', 'Удалить', () => {
+            Store.deleteSet(set.id); ui.setId = null; renderHome(); toast('Список удалён');
+          }, true);
+        }, { cls: 'danger', chev: false })
+      ])
+    ]);
+  }
+  function openPrintSetDialog(set) {
+    const mode = S().mode;
+    openDialog('Печать списка', [
+      h('p', { class: 'pp-info' }, 'Тональности — как в этом списке. Выберите, что нужно на бумаге:'),
+      menuGroup(null, [
+        menuRow('text', 'Слова', 'Для вокала', () => printSet(set, 'words')),
+        menuRow('music', 'Аккорды', 'Для гитары и клавиш', () => printSet(set, 'chords')),
+        menuRow('list', 'Структура и подсказки', 'Для барабанов и медиа', () => printSet(set, 'structure'))
+      ])
+    ]);
+  }
+  function printSet(set, mode) {
+    const paper = $('#print-sheet');
+    clear(paper);
+    paper.append(h('h1', null, set.name));
+    paper.append(h('div', { class: 'meta' }, set.songIds.length + ' ' + plural(set.songIds.length, 'песня', 'песни', 'песен') + ' · ≈ ' + setDurationMin(set) + ' мин'));
+    for (const id of set.songIds) {
+      const song = Store.getSong(id);
+      if (!song) continue;
+      const eff = effSong(song, set);
+      const ctx = makeCtx(song, set);
+      const block = h('div', { class: 'print-song' });
+      block.append(h('h2', null, song.title));
+      const meta = [song.author,
+        ctx.current ? 'Тональность: ' + ctx.current + (ctx.capo ? ', капо ' + ctx.capo + ' (фигуры ' + ctx.shapes + ')' : '') : '',
+        eff.tempo ? 'темп ' + eff.tempo : '', song.timeSig || '',
+        eff._setNote ? 'Переход: ' + eff._setNote : ''].filter(Boolean).join(' · ');
+      if (meta) block.append(h('div', { class: 'meta' }, meta));
+      if (mode === 'structure') {
+        const list = h('div', { class: 'rm-print' });
+        for (const st of roadmapSteps(song, mainArrangement(song, set))) {
+          list.append(h('div', { class: 'rmp-step' },
+            h('div', { class: 'rmp-title' }, st.n + '. ' + st.title + (st.rep > 1 ? ' ×' + st.rep : '')),
+            st.note ? h('div', { class: 'rmp-note' }, 'Подсказка: ' + st.note) : null));
+        }
+        block.append(list);
+      } else {
+        for (const node of buildAllSections(song, ctx, mode === 'chords')) block.append(node);
+      }
+      paper.append(block);
+    }
+    try { window.print(); } catch (e) { toast('Печать недоступна в этом браузере'); }
+  }
+  // Песня именно в этом списке: тональность воскресенья, капо, темп, аранжировка, заметка перехода.
+  function openSetItemDialog(set, song) {
+    const item = Store.getSetItem(set.id, song.id);
+    const keySel = h('select', { 'aria-label': 'Тональность в списке' });
+    keySel.append(h('option', { value: '' }, 'как в песне (' + (Chords.normalizeKey(song.currentKey) || Chords.normalizeKey(song.key) || '—') + ')'));
+    for (const k of [...Chords.MAJOR_KEYS, ...Chords.MINOR_KEYS]) keySel.append(h('option', { value: k }, k));
+    keySel.value = item.key || '';
+    const capoSel = h('select', { 'aria-label': 'Капо в списке' });
+    capoSel.append(h('option', { value: '' }, 'как в песне (' + (Number(song.capo) || 0) + ')'));
+    for (let i = 0; i <= 12; i++) capoSel.append(h('option', { value: String(i) }, i === 0 ? 'без капо' : String(i)));
+    capoSel.value = item.capo !== undefined ? String(item.capo) : '';
+    const tempoInp = h('input', { type: 'number', min: '30', max: '260', inputmode: 'numeric', value: item.tempo || '', placeholder: song.tempo ? String(song.tempo) : '—' });
+    const arrSel = h('select', { 'aria-label': 'Аранжировка в списке' });
+    arrSel.append(h('option', { value: '' }, 'основная'));
+    for (const a of songArrangements(song)) arrSel.append(h('option', { value: a.id }, a.name));
+    arrSel.value = item.arrId || '';
+    const noteInp = h('input', { type: 'text', value: item.note || '', maxlength: 240, placeholder: 'Например: переход без паузы, лидер говорит' });
+    const durInp = h('input', { type: 'number', min: '1', max: '30', step: '0.5', inputmode: 'decimal', value: item.durationMin || song.durationMin || '', placeholder: '≈4' });
+    openDialog(song.title + ' — в списке', [
+      h('p', { class: 'pp-info' }, 'Эти настройки действуют только в списке «' + set.name + '» и не меняют песню в библиотеке.'),
+      h('div', { class: 'field-row' },
+        h('label', { class: 'field' }, h('span', null, 'Тональность'), keySel),
+        h('label', { class: 'field' }, h('span', null, 'Капо'), capoSel),
+        h('label', { class: 'field' }, h('span', null, 'Темп'), tempoInp)),
+      h('label', { class: 'field' }, h('span', null, 'Аранжировка'), arrSel),
+      h('label', { class: 'field' }, h('span', null, 'Заметка / переход'), noteInp),
+      h('label', { class: 'field' }, h('span', null, 'Длительность, мин'), durInp),
+      h('div', { class: 'dialog-row' },
+        h('button', { class: 'btn danger', onclick: () => { Store.removeFromSet(set.id, song.id); closeDialog(); renderHome(); toast('Убрано из списка'); } }, 'Убрать из списка'),
+        h('button', { class: 'btn', onclick: () => { Store.updateSetItem(set.id, song.id, { key: '', capo: '', tempo: 0, arrId: '', note: '', durationMin: 0 }); closeDialog(); renderHome(); toast('Сброшено к настройкам песни'); } }, 'Как в песне'),
+        h('button', { class: 'btn primary', onclick: () => {
+          Store.updateSetItem(set.id, song.id, {
+            key: keySel.value,
+            capo: capoSel.value === '' ? '' : Number(capoSel.value),
+            tempo: Number(tempoInp.value) || 0,
+            arrId: arrSel.value,
+            note: noteInp.value,
+            durationMin: Number(durInp.value) || 0
+          });
+          closeDialog(); renderHome(); toast('Сохранено для этого списка');
+        } }, 'Сохранить'))
+    ]);
   }
 
   function renderSetsList(wrap) {
@@ -462,15 +621,25 @@
     }
 
     const ids = set.songIds;
-    const actions = h('div', { class: 'tabs-line set-actions', style: { padding: '0 4px 10px', justifyContent: 'space-between' } },
-      h('button', { class: 'btn sm', onclick: () => { ui.picking = true; ui.query = ''; renderHome(); } }, icon('plus'), 'Добавить песни'),
-      ids.length ? h('div', { class: 'set-actions-r' },
-        h('button', { class: 'btn sm', onclick: () => shareSet(set) }, icon('link'), 'Поделиться'),
-        h('button', { class: 'btn sm', onclick: () => openPPExportDialog(null, set) }, icon('stage'), 'Слайды'),
-        h('button', { class: 'btn sm primary', onclick: () => startSetPlayback(set) }, icon('play'), 'Открыть')
-      ) : null
+    if (ids.length) {
+      wrap.append(h('div', { class: 'set-summary' },
+        h('b', null, set.name),
+        h('span', null, ids.length + ' ' + plural(ids.length, 'песня', 'песни', 'песен') + ' · ≈ ' + setDurationMin(set) + ' мин · готово офлайн'),
+        h('span', { class: 'set-hint' }, 'Тональность справа нажимается — меняется только в этом списке.')));
+    }
+    // Одно главное действие экрана — «Начать служение». Отправка команде и
+    // меню рядом тихими кнопками, добавление песен — строкой в конце списка.
+    const actions = h('div', { class: 'set-actions' },
+      ids.length ? h('button', { class: 'btn primary set-start', onclick: () => startSetPlayback(set) }, icon('play'), 'Начать служение') : null,
+      ids.length ? h('button', { class: 'btn', onclick: () => shareSet(set) }, icon('share'), 'Команде') : null,
+      h('button', { class: 'iconbtn', 'aria-label': 'Меню списка', onclick: () => openSetMenu(set) }, icon('more'))
     );
     wrap.append(actions);
+    if (ui.setEdit && ids.length) {
+      wrap.append(h('div', { class: 'set-editbar' },
+        h('span', null, 'Порядок песен'),
+        h('button', { class: 'btn sm primary', onclick: () => { ui.setEdit = false; renderHome(); } }, 'Готово')));
+    }
 
     if (!ids.length) {
       wrap.append(emptyState('list', 'Список пуст', 'Добавьте песни в список «' + set.name + '» в нужном порядке.',
@@ -482,15 +651,37 @@
       const s = Store.getSong(id);
       if (!s) return;
       const li = h('li', { style: { display: 'flex', alignItems: 'center', gap: '2px' } });
-      li.append(songRow(s, i, { onclick: () => openSong(s.id, { setContext: set.id }) }).firstChild);
-      li.append(h('span', { class: 'row-actions' },
-        h('button', { class: 'iconbtn sm', 'aria-label': 'Выше', disabled: i === 0, onclick: () => { Store.moveInSet(set.id, id, -1); updateList(); } }, icon('chevU')),
-        h('button', { class: 'iconbtn sm', 'aria-label': 'Ниже', disabled: i === ids.length - 1, onclick: () => { Store.moveInSet(set.id, id, 1); updateList(); } }, icon('chevD')),
-        h('button', { class: 'iconbtn sm', 'aria-label': 'Убрать из списка', onclick: () => { Store.removeFromSet(set.id, id); updateList(); } }, icon('x'))
-      ));
+      const eff = effSong(s, set);
+      const item = Store.getSetItem(set.id, s.id);
+      const row = songRow(eff, i, { num: true, onclick: () => openSong(s.id, { setContext: set.id }) });
+      if (item.note) {
+        const sub = row.querySelector('.sub');
+        if (sub) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + item.note;
+      }
+      li.append(row.firstChild); // без вложенного li: длинные названия обрезаются, кнопки не уезжают (v1.2.23)
+      // Тональность — сама кнопка: тап открывает настройки песни в этом списке.
+      const badge = li.querySelector('.key-badge');
+      if (badge) {
+        // Кнопка тональности — сосед строки, а не внутри неё: вложенные
+        // кнопки невалидны и тап по тональности открывал бы песню.
+        const btn = h('button', {
+          type: 'button', class: 'key-btn' + (Object.keys(item).length ? ' has-item' : ''),
+          'aria-label': 'Тональность и заметка в списке', onclick: () => openSetItemDialog(set, s)
+        }, badge.cloneNode(true));
+        badge.remove();
+        li.append(btn);
+      }
+      if (ui.setEdit) {
+        li.append(h('span', { class: 'row-actions' },
+          h('button', { class: 'iconbtn sm', 'aria-label': 'Выше', disabled: i === 0, onclick: () => { Store.moveInSet(set.id, id, -1); updateList(); } }, icon('chevU')),
+          h('button', { class: 'iconbtn sm', 'aria-label': 'Ниже', disabled: i === ids.length - 1, onclick: () => { Store.moveInSet(set.id, id, 1); updateList(); } }, icon('chevD'))
+        ));
+      }
       ul.append(li);
     });
     wrap.append(ul);
+    wrap.append(h('button', { class: 'add-row', onclick: () => { ui.picking = true; ui.query = ''; ui.setEdit = false; renderHome(); } },
+      icon('plus'), 'Добавить песни в список'));
   }
   function renderHomeHeaderCounts() { /* счётчики в шапке не критичны при выборе */ }
 
@@ -533,7 +724,8 @@
     if (!songs.length) { toast('В списке нет песен'); return; }
     if (!window.SetShare) { toast('Не удалось создать ссылку'); return; }
     let token;
-    try { token = await SetShare.encode(SetShare.buildPayload(set.name, songs)); } catch (e) { token = ''; }
+    const entries = songs.map(song => ({ song: song, item: Store.getSetItem(set.id, song.id) }));
+    try { token = await SetShare.encode(SetShare.buildPayload(set.name, entries)); } catch (e) { token = ''; }
     if (!token) { toast('Не удалось создать ссылку'); return; }
     const url = location.origin + location.pathname + '#set=' + token;
     openShareDialog(set.name, songs.length, url);
@@ -552,7 +744,7 @@
       toast(ok ? 'Ссылка скопирована' : 'Скопируйте ссылку из поля');
     };
     const nodes = [
-      h('p', { class: 'share-lead' }, 'Список «' + name + '» · ' + count + ' ' + plural(count, 'песня', 'песни', 'песен') + '. Откройте ссылку на другом устройстве — Пюпитр предложит добавить песни в библиотеку.'),
+      h('p', { class: 'share-lead' }, 'Список «' + name + '» · ' + count + ' ' + plural(count, 'песня', 'песни', 'песен') + ' с тональностями, аранжировками и подсказками этого служения. Откройте ссылку на другом устройстве — Пюпитр предложит добавить список.'),
       h('label', { class: 'field' }, h('span', null, 'Ссылка на список'), ta),
       h('div', { class: 'dialog-row' },
         h('button', { class: 'btn', onclick: closeDialog }, 'Закрыть'),
@@ -586,7 +778,7 @@
     const fresh = payload.s.filter(x => !findSongByTitleAuthor(x.title, x.author));
     const already = total - fresh.length;
     const list = h('ul', { class: 'share-list' });
-    payload.s.slice(0, 10).forEach(x => list.append(h('li', null, x.title)));
+    payload.s.slice(0, 10).forEach(x => list.append(h('li', null, x.title + (x.currentKey ? ' · ' + x.currentKey : '') + (x.setNote ? ' · ' + x.setNote : ''))));
     if (total > 10) list.append(h('li', { class: 'share-more' }, '… и ещё ' + (total - 10)));
     const name = payload.n || 'Список из ссылки';
     let note;
@@ -607,10 +799,29 @@
     const st = Store.get();
     const ids = [];
     let added = 0;
+    const items = {};
     for (const x of payload.s) {
       let s = findSongByTitleAuthor(x.title, x.author);
-      if (!s) { s = Store.addSong({ title: x.title, author: x.author, key: x.key, body: x.body, tags: x.tags }); added++; }
+      if (!s) {
+        s = Store.addSong({
+          title: x.title, author: x.author, key: x.key, currentKey: x.currentKey || x.key,
+          capo: x.capo || 0, tempo: x.tempo || 0, timeSig: x.timeSig || '', strum: x.strum || '',
+          notes: x.notes || '', body: x.body, tags: x.tags,
+          arrangements: x.arrangements || [], mainArr: x.mainArr || '', lineCues: x.lineCues || []
+        });
+        added++;
+      }
       ids.push(s.id);
+      // Тональность/капо/темп/заметка именно этого служения — в список, библиотеку не переписываем.
+      const item = {};
+      const effKey = Chords.normalizeKey(x.currentKey);
+      if (effKey && effKey !== Chords.normalizeKey(s.currentKey)) item.key = effKey;
+      if (Number(x.capo) !== (Number(s.capo) || 0)) item.capo = Number(x.capo) || 0;
+      if (x.tempo && Number(x.tempo) !== (Number(s.tempo) || 0)) item.tempo = Number(x.tempo);
+      if (x.setNote) item.note = x.setNote;
+      const arrId = x.setArrId && (s.arrangements || []).some(a => a.id === x.setArrId) ? x.setArrId : '';
+      if (arrId) item.arrId = arrId;
+      if (Object.keys(item).length) items[s.id] = item;
     }
     const base = payload.n || 'Список из ссылки';
     let set = st.sets.find(z => shareNorm(z.name) === shareNorm(base) && ids.every(id => z.songIds.includes(id)));
@@ -621,6 +832,7 @@
       set = Store.addSet(nm);
       for (const id of ids) Store.addToSet(set.id, id);
     }
+    for (const id of Object.keys(items)) Store.updateSetItem(set.id, id, items[id]);
     Store.saveNow();
     closeDialog();
     ui.tab = 'sets'; ui.setId = set.id; ui.picking = false; ui.query = '';
@@ -635,10 +847,26 @@
     const overlay = $('#overlay'), dialog = $('#dialog');
     const oldToast = $('.toast'); if (oldToast) oldToast.remove();
     clear(dialog);
-    dialog.append(h('div', { class: 'grip' }), h('h2', null, title));
+    dialog.setAttribute('aria-label', title);
+    const grip = h('div', { class: 'grip', 'aria-hidden': 'true' });
+    dialog.append(grip, h('h2', null, title));
     for (const n of nodes) if (n) dialog.append(n);
     overlay.hidden = false;
     dialog.scrollTop = 0;
+    // Шторка закрывается тапом вне её и свайпом вниз за ручку/заголовок,
+    // как в нативных приложениях. Escape обрабатывает общий keydown.
+    overlay.onclick = (e) => { if (e.target === overlay) closeDialog(); };
+    let y0 = null;
+    const swipeStart = (e) => { y0 = e.touches[0].clientY; };
+    const swipeEnd = (e) => {
+      if (y0 === null) return;
+      const dy = e.changedTouches[0].clientY - y0;
+      y0 = null;
+      if (dy > 64) closeDialog();
+    };
+    grip.ontouchstart = swipeStart; grip.ontouchend = swipeEnd;
+    const head = dialog.querySelector('h2');
+    if (head) { head.ontouchstart = swipeStart; head.ontouchend = swipeEnd; }
   }
   function closeDialog() {
     const overlay = $('#overlay');
@@ -674,8 +902,7 @@
   }
 
   // Строка сгруппированного меню: значок, заголовок, подпись и шеврон справа.
-  // opts: { chev:false } — без шеврона; { mark:'check' } — своя отметка справа; { cls:'danger' };
-  // { dot:true } — оранжевая точка «есть новое» перед шевроном.
+  // opts: { chev:false } — без шеврона; { mark:'check' } — своя отметка справа; { cls:'danger' }.
   function menuRow(iconName, title, sub, fn, opts) {
     opts = opts || {};
     let mark = null;
@@ -695,61 +922,12 @@
       h('div', { class: 'menu-card' }, rows));
   }
 
-  // «Что нового»: короткий список того, что добавили в последних версиях (новые сверху).
-  // Точка на кнопке меню горит, пока владелец не открыл этот список в текущей версии
-  // (settings.whatsNewSeen хранит последнюю просмотренную версию).
-  const WHATS_NEW = [
-    { v: '1.2.25', d: '28 декабря', items: ['«Что нового»: этот список в меню ⋯ → «Что нового». Точка на кнопке меню подскажет, что появилось что-то новое.'] },
-    { v: '1.2.24', d: '28 декабря', items: ['Листание с клавиатуры и ножной педали: стрелки ← → и PageUp/PageDown в «Словах». Под открытым окном клавиши больше не перелистывают песню.'] },
-    { v: '1.2.23', d: '28 декабря', items: ['Починен открытый список служения: длинные названия больше не выталкивают кнопки ↑ ↓ × за край экрана.'] },
-    { v: '1.2.22', d: '28 декабря', items: ['Компактная шапка песни: текст начинается выше, «Сцена» — в одном ряду с A−/A+ и «Звук», полоса партий — только если партии есть.'] },
-    { v: '1.2.21', d: '28 декабря', items: ['ProPresenter: выбор аранжировки песни перед экспортом слайдов.'] },
-    { v: '1.2.20', d: '28 декабря', items: ['Поиск понимает опечатки и переставленные буквы.'] },
-    { v: '1.2.19', d: '28 декабря', items: ['Профили чтения: «Обычный», «Вокалист», «Музыкант», «Барабанщик», «Бас» — одним нажатием подбирают шрифт и вид экрана.'] },
-    { v: '1.2.18', d: '28 декабря', items: ['Импорт ChordPro (.cho, аккорды в [квадратных скобках]) и экспорт песни в .cho.'] },
-    { v: '1.2.17', d: '28 декабря', items: ['«Поделиться» списком на служение: ссылка, по которой список открывается у другого человека.'] },
-    { v: '1.2.16', d: '28 декабря', items: ['Голосовой поиск песни: кнопка микрофона в строке поиска.'] },
-    { v: '1.2.15', d: '28 декабря', items: ['Чипсы партий в экране песни: переключение между партиями инструментов одним касанием.'] },
-    { v: '1.2.14', d: '28 декабря', items: ['Партии инструментов: у песни можно хранить отдельные партии (аккорды, текст, табулатура, заметки).'] },
-    { v: '1.2.13', d: '28 декабря', items: ['«Звук» — одна кнопка в экране песни: пэд и метроном в одном окне.'] },
-    { v: '1.2.12', d: '28 декабря', items: ['Метроном. Звук пэда и метронома не глушится переключателем «Без звука» на iPhone.'] },
-    { v: '1.2.11', d: '28 декабря', items: ['Пэд: тихий аккордовый фон в тональности песни.'] }
-  ];
-  function whatsNewSeen() { return S().whatsNewSeen === WHATS_NEW[0].v; }
-  function openWhatsNew() {
-    const cur = WHATS_NEW[0].v;
-    const nodes = [h('p', { class: 'wn-lead' }, 'Что добавили в Пюпитр за последние дни')];
-    for (const g of WHATS_NEW) {
-      nodes.push(h('div', { class: 'wn-row' },
-        h('div', { class: 'wn-head' }, h('span', { class: 'wn-v' }, 'Версия ' + g.v), h('span', { class: 'wn-d' }, g.d)),
-        g.items.map(t => h('div', { class: 'wn-item' }, t))));
-    }
-    openDialog('Что нового', nodes);
-    if (S().whatsNewSeen !== cur) {
-      S().whatsNewSeen = cur;
-      Store.saveNow();
-      renderHome(); // убрать точку «есть новое» с кнопки меню
-    }
-  }
-
-  function openHomeMenu() {
-    const first = [menuRow('settings', 'Настройки', 'Тема, шрифты, листание', openSettings)];
-    if (ui.installPrompt) first.push(menuRow('plus', 'Установить приложение на телефон', 'Ярлык на главном экране', doInstall, { chev: false }));
-    const lib = [
-      menuRow('download', 'Экспорт библиотеки (.json)', 'Сохранить все песни в файл', exportLibrary, { chev: false }),
-      menuRow('upload', 'Импорт библиотеки (.json)', 'Добавить или заменить песни из файла', importLibrary, { chev: false }),
-      menuRow('upload', 'Импорт песни из файла (.cho, .txt)', 'ChordPro или обычный текст', importSongFileFromMenu, { chev: false })
-    ];
-    const help = [
-      menuRow('info', 'Что нового', 'Версия ' + WHATS_NEW[0].v + ' — что добавили', openWhatsNew, { dot: !whatsNewSeen() }),
-      menuRow('info', 'Как добавить песню с HolyChords', 'Скопировать текст и вставить', openHelp)
-    ];
-    help.push(menuRow('info', 'О приложении', 'Версия 1.2.25', () => openDialog('О приложении', [
-      h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Пюпитр — простой песенник для церковной группы прославления: слова крупно, аккорды над словами, транспонирование, капо, списки на служение и режим сцены.'),
-      h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Аккорды записываются в русской нотации: H — си, B — си-бемоль (Bb). Английская нотация (B — си) включается в настройках, пункт «Буква B», или при вставке текста.'),
-      h('p', { style: { color: 'var(--muted)', fontSize: '14px', margin: 0 } }, 'Версия 1.2.25 · работает офлайн, данные хранятся только на этом устройстве.')
-    ])));
-    openDialog('Меню', [menuGroup(null, first), menuGroup('Библиотека', lib), menuGroup('Помощь', help)]);
+  function openAbout() {
+    openDialog('О приложении', [
+      h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Пюпитр — простой песенник для церковной группы прославления: слова крупно, аккорды над словами, тональность и капо, списки на служение и режим сцены.'),
+      h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Аккорды записываются в русской нотации: H — си, B — си-бемоль (Bb). Английская нотация (B — си) включается в настройках, в «Дополнительно», или при вставке текста.'),
+      h('p', { style: { color: 'var(--muted)', fontSize: '14px', margin: 0 } }, 'Версия 1.4.0 · работает офлайн, данные хранятся только на этом устройстве.')
+    ]);
   }
 
   function openHelp() {
@@ -759,7 +937,7 @@
         h('ol', null,
           h('li', null, 'Откройте holychords.pro и найдите песню.'),
           h('li', null, 'Нажмите кнопку «Скопировать текст» над песней (значок двух листов).'),
-          h('li', null, 'Вернитесь в Пюпитр, нажмите «+» и вставьте текст в поле.'),
+          h('li', null, 'Вернитесь в Пюпитр, нажмите «Добавить» и вставьте текст в поле.'),
           h('li', null, 'Нажмите «Разобрать» — куплеты, припев и аккорды определятся сами.')
         )
       ),
@@ -774,7 +952,8 @@
 
   function exportLibrary() {
     download('pyupitr-backup-' + new Date().toISOString().slice(0, 10) + '.json', Store.exportData(), 'application/json');
-    toast('Файл библиотеки сохранён');
+    S().lastBackupAt = Date.now(); Store.saveNow();
+    toast('Копия библиотеки сохранена');
   }
 
   function importLibrary() {
@@ -817,20 +996,24 @@
   // Профиль — набор значений по умолчанию (режим, шрифт, подсказки). Выбор профиля применяет их к настройкам,
   // дальше каждую настройку можно поменять вручную; выбор профиля ничего не блокирует.
   const PROFILES = [
-    ['universal', 'Обычный', 'Слова, обычный шрифт, подсказки'],
-    ['vocal', 'Вокалист', 'Только слова, крупнее, без подсказок'],
-    ['musician', 'Музыкант', 'Аккорды и слова, подсказки'],
-    ['drums', 'Барабанщик', 'Слова, подсказки, метроном под рукой'],
-    ['bass', 'Бас', 'Аккорды и слова; партия «Бас», если она есть']
+    ['vocal', 'Вокал', 'Только слова, крупно, структура и подсказки'],
+    ['musician', 'Гитара', 'Аккорды с капо и подсказки'],
+    ['keys', 'Клавиши', 'Аккорды в звучащей тональности'],
+    ['drums', 'Барабаны', 'Структура, темп и подсказки крупно'],
+    ['bass', 'Бас', 'Аккорды; партия «Бас», если она есть'],
+    ['media', 'Медиа', 'Структура и порядок слайдов'],
+    ['universal', 'Обычный', 'Слова, обычный шрифт, подсказки']
   ];
   const PROFILE_DEFAULTS = {
     universal: { mode: 'words', wordsFont: 30, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
-    vocal: { mode: 'words', wordsFont: 38, chordFont: 19, showCues: false, showSections: true, perPage: 'auto', autoscroll: 2 },
+    vocal: { mode: 'words', wordsFont: 38, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
     musician: { mode: 'chords', wordsFont: 30, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
-    drums: { mode: 'words', wordsFont: 34, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
-    bass: { mode: 'chords', wordsFont: 30, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 }
+    keys: { mode: 'chords', wordsFont: 30, chordFont: 20, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
+    drums: { mode: 'structure', wordsFont: 34, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
+    bass: { mode: 'chords', wordsFont: 30, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 },
+    media: { mode: 'structure', wordsFont: 32, chordFont: 19, showCues: true, showSections: true, perPage: 'auto', autoscroll: 2 }
   };
-  function profileName(id) { const p = PROFILES.find(x => x[0] === id); return p ? p[1] : PROFILES[0][1]; }
+  function profileName(id) { const p = PROFILES.find(x => x[0] === id); return p ? p[1] : 'Обычный'; }
   function applyProfile(id) {
     const d = PROFILE_DEFAULTS[id];
     if (!d) return false;
@@ -838,98 +1021,184 @@
     s.profile = id;
     Object.assign(s, d);
     Store.saveNow();
+    // Роль меняется на месте: песня и позиция не сбрасываются.
+    if (ui.layer && ui.layer.type === 'song') { ui.mode = d.mode; ui.partId = null; }
     return true;
   }
-  function openSettings(keepScroll) {
-    const s = S();
-    const rebuild = () => {
-      const d = $('#dialog');
-      const top = d ? d.scrollTop : 0;
-      closeDialog();
-      openSettings(top);
-    };
-    const seg = (options, value, onPick, cls) => h('div', { class: 'seg' + (cls ? ' ' + cls : '') }, options.map(([val, label]) =>
-      h('button', { type: 'button', class: String(val) === String(value) ? 'on' : '', onclick: () => { onPick(val); rebuild(); } }, label)));
-    const stepper = (value, min, max, step, onChange, fmt) => h('div', { class: 'pill-group' },
-      h('button', { type: 'button', class: 'pill', 'aria-label': 'Меньше', onclick: () => { onChange(Math.max(min, value - step)); rebuild(); } }, '−'),
-      h('button', { type: 'button', class: 'pill val' }, fmt ? fmt(value) : String(value)),
-      h('button', { type: 'button', class: 'pill', 'aria-label': 'Больше', onclick: () => { onChange(Math.min(max, value + step)); rebuild(); } }, '+')
-    );
-    const row = (label, control, opts) => {
-      opts = opts || {};
-      return h('div', { class: 'set-card' + (opts.wide ? ' wide' : '') },
-        h('div', { class: 'sc-head' },
-          h('div', { class: 'sc-label' }, label),
-          opts.hint ? h('div', { class: 'sc-hint' }, opts.hint) : null),
-        h('div', { class: 'sc-ctl' }, control));
-    };
-    const group = (title, rows) => h('div', { class: 'set-group' },
-      h('div', { class: 'set-sec' }, title),
-      h('div', { class: 'set-rows' }, rows));
+  // «Что нового»: короткий список того, что добавили в последних версиях (новые сверху).
+  // Точка на кнопке настроек горит, пока владелец не открыл этот список в текущей версии
+  // (settings.whatsNewSeen хранит последнюю просмотренную версию).
+  const WHATS_NEW = [
+    { v: '1.4.0', d: '28 декабря', items: ['Спокойный интерфейс: один главный сценарий на экран, редкое спрятано в шторки «Ещё» и «Инструменты», настройки сгруппированы по смыслу, все кнопки не меньше 44px. При первом запуске приложение спрашивает вашу роль. Выход со сцены теперь с подтверждением — случайный тап не уведёт посреди песни.'] },
+    { v: '1.3.0', d: '28 декабря', items: ['Роли команды (вокал, гитара, клавиши, барабаны, бас, медиа): у каждого свой вид песни и сцены. Сцена идёт по шагам аранжировки — текущая секция крупно, следующая видна заранее. В списке служения тональность, капо и темп можно задать только на это воскресенье. Добавление песни в 3 шага, презентация для ProPresenter (.pro6) с группами Verse/Chorus.'] },
+    { v: '1.2.25', d: '28 декабря', items: ['«Что нового»: этот список в меню ⋯ → «Что нового». Точка на кнопке меню подскажет, что появилось что-то новое.'] },
+    { v: '1.2.24', d: '28 декабря', items: ['Листание с клавиатуры и ножной педали: стрелки ← → и PageUp/PageDown в «Словах». Под открытым окном клавиши больше не перелистывают песню.'] },
+    { v: '1.2.23', d: '28 декабря', items: ['Починен открытый список служения: длинные названия больше не выталкивают кнопки ↑ ↓ × за край экрана.'] },
+    { v: '1.2.22', d: '28 декабря', items: ['Компактная шапка песни: текст начинается выше, «Сцена» — в одном ряду с A−/A+ и «Звук», полоса партий — только если партии есть.'] },
+    { v: '1.2.21', d: '28 декабря', items: ['ProPresenter: выбор аранжировки песни перед экспортом слайдов.'] },
+    { v: '1.2.20', d: '28 декабря', items: ['Поиск понимает опечатки и переставленные буквы.'] },
+    { v: '1.2.19', d: '28 декабря', items: ['Профили чтения: «Обычный», «Вокалист», «Музыкант», «Барабанщик», «Бас» — одним нажатием подбирают шрифт и вид экрана.'] },
+    { v: '1.2.18', d: '28 декабря', items: ['Импорт ChordPro (.cho, аккорды в [квадратных скобках]) и экспорт песни в .cho.'] },
+    { v: '1.2.17', d: '28 декабря', items: ['«Поделиться» списком на служение: ссылка, по которой список открывается у другого человека.'] },
+    { v: '1.2.16', d: '28 декабря', items: ['Голосовой поиск песни: кнопка микрофона в строке поиска.'] },
+    { v: '1.2.15', d: '28 декабря', items: ['Чипсы партий в экране песни: переключение между партиями инструментов одним касанием.'] },
+    { v: '1.2.14', d: '28 декабря', items: ['Партии инструментов: у песни можно хранить отдельные партии (аккорды, текст, табулатура, заметки).'] },
+    { v: '1.2.13', d: '28 декабря', items: ['«Звук» — одна кнопка в экране песни: пэд и метроном в одном окне.'] },
+    { v: '1.2.12', d: '28 декабря', items: ['Метроном. Звук пэда и метронома не глушится переключателем «Без звука» на iPhone.'] },
+    { v: '1.2.11', d: '28 декабря', items: ['Пэд: тихий аккордовый фон в тональности песни.'] }
+  ];
+  function whatsNewSeen() { return S().whatsNewSeen === WHATS_NEW[0].v; }
+  function openWhatsNew() {
+    const cur = WHATS_NEW[0].v;
+    const nodes = [h('p', { class: 'wn-lead' }, 'Что добавили в Пюпитр за последние дни')];
+    for (const g of WHATS_NEW) {
+      nodes.push(h('div', { class: 'wn-row' },
+        h('div', { class: 'wn-head' }, h('span', { class: 'wn-v' }, 'Версия ' + g.v), h('span', { class: 'wn-d' }, g.d)),
+        g.items.map(t => h('div', { class: 'wn-item' }, t))));
+    }
+    openDialog('Что нового', nodes);
+    if (S().whatsNewSeen !== cur) {
+      S().whatsNewSeen = cur;
+      Store.saveNow();
+      renderHome(); // убрать точку «есть новое» с кнопки настроек
+    }
+  }
 
+  function openRolePicker(onDone) {
+    const cur = S().profile || 'universal';
+    openDialog('Кто вы в команде?', [
+      h('p', { class: 'pp-info' }, 'Один список — у каждого свой вид. Роль можно поменять в любой момент, песня не собьётся.'),
+      h('div', { class: 'prof-list' }, PROFILES.map(([id, name, hint]) =>
+        h('button', { type: 'button', class: 'prof-opt' + (cur === id ? ' on' : ''), 'aria-pressed': String(cur === id), onclick: () => {
+          applyProfile(id); closeDialog();
+          if (typeof onDone === 'function') onDone();
+          else if (ui.stage.open) renderStage();
+          else if (ui.layer) renderLayer(); else renderHome();
+          toast('Роль: ' + name);
+        } },
+          h('span', { class: 'po-main' }, h('b', null, name), h('span', null, hint)),
+          h('span', { class: 'po-mark' }, cur === id ? icon('check') : null))))
+    ]);
+  }
+  function openSettings() {
+    const s = S();
+    // Контролы обновляются на месте, без пересборки диалога: тап — сразу виден результат.
+    const seg = (options, value, onPick) => {
+      const wrap = h('div', { class: 'seg' });
+      options.forEach(([val, label]) => {
+        const b = h('button', { type: 'button', class: String(val) === String(value) ? 'on' : '', onclick: () => {
+          wrap.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+          b.classList.add('on');
+          onPick(val);
+        } }, label);
+        wrap.append(b);
+      });
+      return wrap;
+    };
+    const stepper = (value, min, max, step, onChange, fmt) => {
+      let v = value;
+      const val = h('span', { class: 'pill val', 'aria-hidden': 'true' }, fmt ? fmt(v) : String(v));
+      const bump = (d) => { v = Math.min(max, Math.max(min, v + d)); val.textContent = fmt ? fmt(v) : String(v); onChange(v); };
+      return h('div', { class: 'pill-group' },
+        h('button', { type: 'button', class: 'pill', 'aria-label': 'Меньше', onclick: () => bump(-step) }, '−'),
+        val,
+        h('button', { type: 'button', class: 'pill', 'aria-label': 'Больше', onclick: () => bump(step) }, '+'));
+    };
+    const row = (label, control, hint) => h('div', { class: 'set-card' },
+      h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, label),
+        hint ? h('div', { class: 'sc-hint' }, hint) : null),
+      h('div', { class: 'sc-ctl' }, control));
+    const group = (title, rows) => h('div', { class: 'set-group' },
+      h('div', { class: 'set-sec' }, title), h('div', { class: 'set-rows' }, rows));
+    const example = h('div', { class: 'set-example', style: { fontSize: s.wordsFont + 'px' } },
+      h('span', { class: 'se-chord', style: { fontSize: s.chordFont + 'px' } }, 'Am'), 'Слава Тебе');
+    const paintExample = () => {
+      example.style.fontSize = s.wordsFont + 'px';
+      example.querySelector('.se-chord').style.fontSize = s.chordFont + 'px';
+    };
+    const backupSub = s.lastBackupAt
+      ? 'Последняя копия: ' + fmtRel(new Date(s.lastBackupAt).toISOString().slice(0, 10))
+      : 'Копии ещё не было — сделайте, чтобы не потерять песни';
     openDialog('Настройки', [
-      h('div', { class: 'set-group' },
-        h('div', { class: 'set-sec' }, 'Профиль'),
-        h('div', { class: 'prof-list' }, PROFILES.map(([id, name, hint]) => {
-          const on = (s.profile || 'universal') === id;
-          return h('button', { type: 'button', class: 'prof-opt' + (on ? ' on' : ''), 'data-profile': id, 'aria-pressed': on ? 'true' : 'false', onclick: () => { if (applyProfile(id)) { rebuild(); toast('Профиль: ' + profileName(id)); } } },
-            h('span', { class: 'po-main' }, h('b', null, name), h('span', null, hint)),
-            h('span', { class: 'po-mark' }, on ? icon('check') : null));
-        })),
-        h('div', { class: 'prof-note' }, 'Профиль задаёт значения по умолчанию — режим, шрифт и подсказки. Всё можно поменять ниже.')
-      ),
-      group('Оформление', [
+      group('Роль в команде', [
+        menuRow('eye', 'Роль: ' + profileName(s.profile || 'universal'),
+          (PROFILES.find(x => x[0] === (s.profile || 'universal')) || [])[2] || 'Что вы видите в песне и на сцене',
+          () => openRolePicker(openSettings))
+      ]),
+      group('Вид', [
         row('Тема', seg([['night', 'Тёмная'], ['day', 'Светлая']], s.theme, v => { s.theme = v; Store.saveNow(); applyTheme(); }),
-          { hint: 'Тёмная — для сцены, светлая — как бумага' }),
-        row('Язык', seg([['ru', 'Русский']], s.lang || 'ru', v => { s.lang = v; Store.saveNow(); }),
-          { hint: 'Пока только русский' })
+          'Тёмная — для сцены, светлая — как бумага'),
+        row('Что показывать', seg([['words', 'Слова'], ['chords', 'Аккорды'], ['structure', 'Структура']], s.mode, v => { s.mode = v; Store.saveNow(); }),
+          'Структура — без аккордов: секции, темп, подсказки'),
+        row('Шрифт слов', stepper(s.wordsFont, 18, 72, 2, v => { s.wordsFont = v; Store.saveNow(); paintExample(); })),
+        row('Шрифт аккордов', stepper(s.chordFont, 13, 34, 1, v => { s.chordFont = v; Store.saveNow(); paintExample(); })),
+        h('div', { class: 'set-example-wrap' }, h('div', { class: 'sc-hint' }, 'Пример:'), example),
+        row('Подсказки', switchBtn(s.showCues !== false, v => { s.showCues = v; Store.saveNow(); }, 'Показывать подсказки'),
+          '«Тихо», «все вместе», метки строк')
       ]),
-      group('Чтение', [
-        row('Показывать аккорды', seg([['words', 'Слова'], ['chords', 'Аккорды']], s.mode, v => { s.mode = v; Store.saveNow(); }),
-          { hint: 'Что открывать первым' }),
-        row('Буква B', seg([['ru', 'си-бемоль'], ['en', 'си']], s.bLetter === 'en' ? 'en' : 'ru', v => { s.bLetter = v; Store.saveNow(); }),
-          { wide: true, hint: 'Русская нотация: B = си-бемоль, H = си. Английская: B = си. Если в тексте есть и B, и H — всегда русская' }),
-        row('Куплетов на экране', seg([[1, '1'], [2, '2'], [3, '3'], ['auto', 'Авто']], s.perPage, v => { s.perPage = v === 'auto' ? 'auto' : Number(v); Store.saveNow(); }),
-          { wide: true, hint: 'Сколько куплетов показывать на одной странице слов' }),
-        row('Авто-переход', seg([[0, 'Выкл'], [10, '10 с'], [20, '20 с'], [30, '30 с']], Number(s.autoNext) || 0, v => { s.autoNext = Number(v) || 0; Store.saveNow(); }),
-          { wide: true, hint: 'Сам перелистывает страницы слов; в конце списка «Служение» — следующая песня' }),
-        row('Шрифт слов', stepper(s.wordsFont, 18, 72, 2, v => { s.wordsFont = v; Store.saveNow(); }),
-          { hint: 'Размер на экране песни' }),
-        row('Шрифт аккордов', stepper(s.chordFont, 13, 34, 1, v => { s.chordFont = v; Store.saveNow(); }),
-          { hint: 'В режиме «Аккорды»' }),
-        row('Скорость прокрутки', stepper(s.autoscroll, 1, 6, 1, v => { s.autoscroll = v; Store.saveNow(); }, v => '×' + v),
-          { hint: 'Автопрокрутка в «Аккордах»' })
-      ]),
-      group('Подсказки', [
-        row('Названия секций', seg([[true, 'Показывать'], [false, 'Скрыть']], s.showSections, v => { s.showSections = v; Store.saveNow(); }),
-          { wide: true, hint: 'Показывать в песне заголовки «Куплет», «Припев»…' }),
-        row('Подсказки', seg([[true, 'Показывать'], [false, 'Скрыть']], s.showCues !== false, v => { s.showCues = v; Store.saveNow(); }),
-          { wide: true, hint: 'Заметки к шагам и метки строк — в «Словах», «Аккордах» и на сцене' })
+      group('Сцена и чтение', [
+        row('Куплетов на экране', seg([[1, '1'], [2, '2'], [3, '3'], ['auto', 'Авто']], s.perPage, v => { s.perPage = v === 'auto' ? 'auto' : Number(v); Store.saveNow(); })),
+        row('Авто-переход страниц', seg([[0, 'Выкл'], [10, '10 с'], [20, '20 с'], [30, '30 с']], Number(s.autoNext) || 0, v => { s.autoNext = Number(v) || 0; Store.saveNow(); })),
+        row('Скорость автопрокрутки', stepper(s.autoscroll, 1, 6, 1, v => { s.autoscroll = v; Store.saveNow(); }, v => '×' + v)),
+        row('Названия секций', switchBtn(s.showSections !== false, v => { s.showSections = v; Store.saveNow(); }, 'Показывать названия секций'))
       ]),
       group('Звук', [
-        row('Громкость пэда', stepper(Math.round(padVolume() * 100), 0, 100, 10, v => { s.padVolume = v; Store.saveNow(); applyPadVolume(); }),
-          { hint: 'Тихий аккорд тоники под песню — кнопка «Звук» на экране песни' })
-        ,
-        row('Громкость метронома', stepper(Math.round(metVolume() * 100), 0, 100, 10, v => { s.metVolume = v; Store.saveNow(); }),
-          { hint: 'Щелчки метронома — кнопка «Звук» на экране песни' })
+        row('Громкость пэда', stepper(Math.round(padVolume() * 100), 0, 100, 10, v => { s.padVolume = v; Store.saveNow(); applyPadVolume(); })),
+        row('Громкость метронома', stepper(Math.round(metVolume() * 100), 0, 100, 10, v => { s.metVolume = v; Store.saveNow(); }))
       ]),
-      h('div', { class: 'dialog-row' }, h('button', { class: 'btn primary', onclick: closeDialog }, 'Готово'))
+      group('Данные', [
+        menuRow('download', 'Сделать копию библиотеки', backupSub, () => { exportLibrary(); }, { chev: false }),
+        menuRow('upload', 'Восстановить из копии', 'Добавить или заменить песни из файла', importLibrary, { chev: false }),
+        menuRow('upload', 'Добавить песню из файла', 'Файл .cho или .txt с аккордами', importSongFileFromMenu, { chev: false })
+      ]),
+      group('Помощь', [
+        ui.installPrompt ? menuRow('plus', 'Установить приложение на телефон', 'Ярлык на главном экране', doInstall, { chev: false }) : null,
+        menuRow('info', 'Что нового', 'Версия ' + WHATS_NEW[0].v + ' — что добавили', openWhatsNew, { dot: !whatsNewSeen() }),
+        menuRow('info', 'Как добавить песню с HolyChords', 'Скопировать текст и вставить', openHelp),
+        menuRow('info', 'О приложении', 'Версия 1.4.0', openAbout)
+      ].filter(Boolean)),
+      h('details', { class: 'set-more' },
+        h('summary', null, 'Дополнительно'),
+        group('Нотация', [
+          row('Буква B', seg([['ru', 'си-бемоль'], ['en', 'си']], s.bLetter === 'en' ? 'en' : 'ru', v => { s.bLetter = v; Store.saveNow(); }),
+            'Русская нотация: B = си-бемоль, H = си. Если в тексте есть и B, и H — всегда русская')
+        ])),
+      h('div', { class: 'dialog-row' }, h('button', { class: 'btn primary', onclick: () => { closeDialog(); if (ui.layer) renderLayer(); else renderHome(); } }, 'Готово'))
     ]);
-    if (keepScroll) { const d = $('#dialog'); if (d) d.scrollTop = keepScroll; }
   }
 
   // ============================================================ контекст аккордов
-  function makeCtx(song) {
+  // Песня как она звучит в конкретном списке служения: тональность/капо/темп списка
+  // перекрывают библиотечные, сама песня не меняется. set не задан — берём текущий контекст.
+  function effItem(song, set) {
+    const st = set || setContextSet();
+    if (!st || !song || !st.songIds.includes(song.id)) return {};
+    return Store.getSetItem(st.id, song.id) || {};
+  }
+  function effSong(song, set) {
+    if (!song) return song;
+    const item = effItem(song, set);
+    if (!Object.keys(item).length) return song;
+    const out = Object.assign({}, song);
+    if (item.key) out.currentKey = item.key;
+    if (item.capo !== undefined) out.capo = item.capo;
+    if (item.tempo) out.tempo = item.tempo;
+    out._setNote = item.note || '';
+    out._setArrId = item.arrId || '';
+    return out;
+  }
+  function makeCtx(song, set) {
+    const eff = effSong(song, set);
     const original = Chords.normalizeKey(song.key) || '';
-    const current = Chords.normalizeKey(song.currentKey) || original;
-    const capo = Number(song.capo) || 0;
+    const current = Chords.normalizeKey(eff.currentKey) || original;
+    const capo = Number(eff.capo) || 0;
     const shapes = capo ? Chords.capoKey(current, capo) : current;
     let steps = 0, flats = false;
     if (original && shapes && Chords.pitch(original) !== null && Chords.pitch(shapes) !== null) {
       steps = ((Chords.pitch(shapes) - Chords.pitch(original)) % 12 + 12) % 12;
       flats = Chords.FLAT_KEYS.has(shapes);
     }
-    return { original, current, capo, shapes, steps, flats, showSections: !!S().showSections, showCues: S().showCues !== false, lineCues: lineCueMap(song) };
+    return { original, current, capo, shapes, steps, flats, tempo: Number(eff.tempo) || 0, setNote: eff._setNote || '', showSections: !!S().showSections, showCues: S().showCues !== false, lineCues: lineCueMap(song) };
   }
   function chordName(token, ctx) {
     if (!ctx || (!ctx.steps && !ctx.flats)) return Chords.normalizeChord(token);
@@ -1038,7 +1307,7 @@
     if (!song) { toast('Песня не найдена'); return; }
     stopAutoscroll();
     ui.layer = { type: 'song', songId: id };
-    ui.mode = S().mode === 'chords' ? 'chords' : 'words';
+    ui.mode = ['chords', 'structure'].includes(S().mode) ? S().mode : 'words';
     ui.page = 0; ui.pages = 1;
     ui.partId = null;
     ui.jumpStep = opts.step != null ? opts.step : null;
@@ -1585,7 +1854,7 @@
     return Math.max(0, Math.min(100, isFinite(v) ? v : 60)) / 100;
   }
   // BPM песни (song.tempo), если не задан — 90.
-  function metBpmOf(song) { const t = Math.round(Number(song && song.tempo) || 0); return t >= 40 && t <= 240 ? t : 90; }
+  function metBpmOf(song) { const t = Math.round(Number(song && effSong(song).tempo) || 0); return t >= 40 && t <= 240 ? t : 90; }
   // Щелчок: короткий тон с быстрым затуханием; первый удар такта выше и громче.
   function metClick(ac, when, accent) {
     const o = ac.createOscillator(), g = ac.createGain();
@@ -1696,7 +1965,7 @@
   function sndStepper(value, min, max, step, onChange, fmt) {
     return h('div', { class: 'pill-group' },
       h('button', { type: 'button', class: 'pill', 'aria-label': 'Меньше', onclick: () => onChange(Math.max(min, value - step)) }, '−'),
-      h('button', { type: 'button', class: 'pill val' }, fmt ? fmt(value) : String(value)),
+      h('span', { class: 'pill val', 'aria-hidden': 'true' }, fmt ? fmt(value) : String(value)),
       h('button', { type: 'button', class: 'pill', 'aria-label': 'Больше', onclick: () => onChange(Math.min(max, value + step)) }, '+')
     );
   }
@@ -1786,7 +2055,10 @@
       h('div', { class: 'titles' },
         h('div', { class: 't' }, song.title),
         h('div', { class: 's' }, [song.author,
+          ctx.tempo ? 'темп ' + ctx.tempo : '', song.timeSig || '',
+          profileName(S().profile || 'universal'),
           song.strum ? 'бой: ' + song.strum : '',
+          ctx.setNote || '',
           set && setIndex >= 0 ? set.name + ' · ' + (setIndex + 1) + ' из ' + set.songIds.length : '',
           Store.lastPlayed(song) ? 'играли ' + fmtRel(Store.lastPlayed(song).date) : ''
         ].filter(Boolean).join(' · ') || 'Пюпитр')
@@ -1794,48 +2066,30 @@
       h('button', { class: 'iconbtn', 'aria-label': 'Меню песни', onclick: () => openSongMenu(song) }, icon('more'))
     );
 
-    // панель инструментов
+    // Панель инструментов — два спокойных ряда: вид песни и главное на служение.
+    // Шрифт, автопрокрутка, куплеты на экране и роль — в шторке инструментов:
+    // они нужны не каждую песню и не должны спорить с текстом.
     const tools = h('div', { class: 'song-tools' });
-    tools.append(h('div', { class: 'seg' },
+    tools.append(h('div', { class: 'seg mode-seg', role: 'group', 'aria-label': 'Что показывать' },
       h('button', { class: !activePart && mode === 'words' ? 'on' : '', onclick: () => setMode('words') }, 'Слова'),
-      h('button', { class: !activePart && mode === 'chords' ? 'on' : '', onclick: () => setMode('chords') }, 'Аккорды')
+      h('button', { class: !activePart && mode === 'chords' ? 'on' : '', onclick: () => setMode('chords') }, 'Аккорды'),
+      h('button', { class: !activePart && mode === 'structure' ? 'on' : '', onclick: () => setMode('structure') }, 'Структура')
     ));
-    tools.append(h('button', { class: 'pill' + (ctx.current !== ctx.original && ctx.original ? ' on' : ''), onclick: () => openKeyPicker(song), 'aria-label': 'Тональность' },
+    const toolRow = h('div', { class: 'tool-row' });
+    toolRow.append(h('button', { class: 'pill' + (ctx.current !== ctx.original && ctx.original ? ' on' : ''), onclick: () => openKeyPicker(song), 'aria-label': 'Тональность' },
       h('span', { class: 'sub' }, 'тон.'), ctx.current || ctx.original || '—'));
-    tools.append(h('button', { class: 'pill' + (ctx.capo ? ' on' : ''), onclick: () => openCapoPicker(song), 'aria-label': 'Каподастр' },
+    toolRow.append(h('button', { class: 'pill' + (ctx.capo ? ' on' : ''), onclick: () => openCapoPicker(song), 'aria-label': 'Каподастр' },
       h('span', { class: 'sub' }, 'капо'), String(ctx.capo)));
-    const fsStep = mode === 'words' ? 2 : 1;
-    tools.append(h('div', { class: 'pill-group', role: 'group', 'aria-label': 'Размер шрифта' },
-      h('button', { class: 'pill', 'aria-label': 'Уменьшить шрифт', onclick: () => changeFont(-fsStep) }, 'A−'),
-      h('button', { class: 'pill', 'aria-label': 'Увеличить шрифт', onclick: () => changeFont(fsStep) }, 'A+')
-    ));
-    if (mode === 'words' && !activePart) {
-      tools.append(h('div', { class: 'seg page-seg', role: 'group', 'aria-label': 'Куплетов на экране' },
-        [[1, '1'], [2, '2'], [3, '3'], ['auto', 'Авто']].map(([v, label]) =>
-          h('button', { class: String(S().perPage) === String(v) ? 'on' : '', onclick: () => { S().perPage = v; Store.saveNow(); ui.page = 0; renderLayer(); } }, label))
-      ));
-    } else if (!activePart) {
-      tools.append(h('button', { class: 'pill' + (ui.auto.on ? ' on' : ''), onclick: () => toggleAutoscroll(song) },
-        icon(ui.auto.on ? 'pause' : 'play'), ui.auto.on ? 'Стоп' : 'Авто'));
-      tools.append(h('button', { class: 'pill', 'aria-label': 'Скорость автопрокрутки', onclick: () => { S().autoscroll = (S().autoscroll || 2) >= 6 ? 1 : (S().autoscroll || 2) + 1; Store.saveNow(); renderLayer(); } }, '×' + S().autoscroll));
-    }
-    // Один компактный блок «Звук»: пэд и метроном — в одной шторке, чтобы не загромождать экран песни.
+    toolRow.append(h('span', { class: 'tool-spacer' }));
     const soundOn = (PAD.on && PAD.songId === song.id) || (MET.on && MET.songId === song.id);
-    tools.append(h('button', { class: 'pill' + (soundOn ? ' on' : ''), onclick: () => openSoundDialog(song), 'aria-label': 'Звук', 'aria-pressed': soundOn ? 'true' : 'false' },
+    toolRow.append(h('button', { class: 'pill icon-pill' + (soundOn ? ' on' : ''), onclick: () => openSoundDialog(song), 'aria-label': 'Звук: пэд и метроном', 'aria-pressed': soundOn ? 'true' : 'false' },
       h('i', { class: 'met-dot' + (MET.on && MET.songId === song.id ? '' : ' off') }), 'Звук'));
-    // Профиль «Барабанщик»: метроном включается одним нажатием прямо из панели песни.
-    if ((S().profile || 'universal') === 'drums') {
-      const metHere = MET.on && MET.songId === song.id;
-      tools.append(h('button', { class: 'pill' + (metHere ? ' on' : ''), 'aria-label': 'Метроном', 'aria-pressed': metHere ? 'true' : 'false', onclick: () => {
-        if (MET.on && MET.songId === song.id) stopMet(false);
-        else { if (MET.on) stopMet(true); startMet(song, false); }
-        syncSoundPill(song.id);
-      } }, h('i', { class: 'met-dot' + (metHere ? '' : ' off') }), 'Метро'));
-    }
-    tools.append(h('button', { class: 'pill accent', onclick: () => openStage(), 'aria-label': 'Режим сцены' }, icon('stage'), 'Сцена'));
+    toolRow.append(h('button', { class: 'iconbtn tool-btn', onclick: () => openSongTools(song), 'aria-label': 'Инструменты: роль, шрифт, автопрокрутка' }, icon('settings')));
+    toolRow.append(h('button', { class: 'pill accent stage-btn', onclick: () => openStage(), 'aria-label': 'Режим сцены' }, icon('stage'), 'Сцена'));
+    tools.append(toolRow);
 
     // содержимое (сначала в DOM — потом измеряем для постраничной раскладки)
-    const content = h('div', { class: 'song-content' + (mode === 'chords' && !activePart ? ' scroll' : '') });
+    const content = h('div', { class: 'song-content' + ((mode === 'chords' || mode === 'structure') && !activePart ? ' scroll' : '') });
     // базовый кегль — всегда шрифт слов; у текстовых партий («Вокал») — крупнее; аккорды масштабируются через --chord-fs
     const baseFs = activePart ? partFontSize(activePart) : S().wordsFont;
     content.style.fontSize = baseFs + 'px';
@@ -1897,7 +2151,14 @@
       Wake.enable();
       return;
     }
-    if (mode === 'chords') {
+    if (mode === 'structure') {
+      const page = h('div', { class: 'page structure-page' });
+      for (const node of buildStructureNodes(song, set)) page.append(node);
+      if (nextId) page.append(nextSongCard(set, nextId));
+      content.append(page);
+      ui.pages = 1; ui.page = 0;
+      screen.append(makeBottom());
+    } else if (mode === 'chords') {
       const page = h('div', { class: 'page' });
       for (const node of buildArrangementNodes(song, ctx, true)) page.append(node);
       if (nextId) page.append(nextSongCard(set, nextId));
@@ -1931,6 +2192,39 @@
     if (mode === 'words') scheduleAutoNext();
   }
 
+  // Режим «Структура»: без аккордов и слов — секции по порядку, темп, подсказки.
+  // Тап по шагу открывает сцену с этого шага (лидер переиграл аранжировку — один тап).
+  function buildStructureNodes(song, set) {
+    const ctx = makeCtx(song, set);
+    const eff = effSong(song, set);
+    const nodes = [];
+    const meta = [
+      ctx.current ? 'Звучит: ' + ctx.current + (ctx.capo ? ' · капо ' + ctx.capo + ' · фигуры ' + ctx.shapes : '') : '',
+      ctx.original && ctx.current !== ctx.original ? 'оригинал ' + ctx.original : '',
+      eff.tempo ? 'темп ' + eff.tempo : '', song.timeSig || '',
+      eff._setNote ? 'Переход: ' + eff._setNote : ''
+    ].filter(Boolean).join(' · ');
+    if (meta) nodes.push(h('div', { class: 'struct-meta' }, meta));
+    if (song.notes) nodes.push(h('div', { class: 'step-cue' }, icon('info'), h('span', null, song.notes)));
+    const steps = roadmapSteps(song, mainArrangement(song, set));
+    const list = h('div', { class: 'rm-list live-steps' });
+    if (!steps.length) list.append(h('div', { class: 'struct-empty' }, 'Структуры пока нет — добавьте секции в текст песни.'));
+    for (const st of steps) {
+      list.append(h('button', { type: 'button', class: 'rm-step t-' + sectionTone(st.title) + (st.missing ? ' missing' : ''),
+        'aria-label': 'Шаг ' + st.n + ': ' + st.title,
+        onclick: () => openStage(st.n - 1) },
+        h('span', { class: 'rm-num' }, String(st.n)),
+        h('span', { class: 'rm-main' },
+          h('span', { class: 'rm-title' }, h('b', null, st.title), st.rep > 1 ? h('span', { class: 'rm-rep' }, '×' + st.rep) : null),
+          st.note ? h('span', { class: 'rm-note' }, icon('info'), h('span', null, st.note)) : null,
+          st.marks.length ? h('span', { class: 'rm-marks' }, st.marks.map(c => h('span', { class: 'rm-mark' }, h('span', { class: 'rm-l' }, 'стр. ' + (c.l + 1)), cueMark(c.k, c)))) : null),
+        h('span', { class: 'rm-go' }, icon('stage'))));
+    }
+    nodes.push(list);
+    nodes.push(h('p', { class: 'struct-hint' }, 'Нажмите шаг — сцена откроется с него. Педаль и стрелки листают шаги.'));
+    return nodes;
+  }
+
   function nextSongCard(set, nextId) {
     const next = Store.getSong(nextId);
     if (!next) return h('div');
@@ -1941,14 +2235,14 @@
 
   function setMode(mode) {
     if (ui.mode === mode && !ui.partId) return;
-    ui.mode = mode; ui.page = 0; ui.partId = null;
+    ui.mode = mode; ui.partId = null; // позиция сохраняется: страница слов не сбрасывается
     stopAutoscroll();
     renderLayer();
   }
 
   function changeFont(delta) {
     const s = S();
-    if (ui.mode === 'words') { s.wordsFont = Math.min(72, Math.max(18, s.wordsFont + delta)); }
+    if (ui.mode !== 'chords') { s.wordsFont = Math.min(72, Math.max(18, s.wordsFont + delta)); }
     else { s.chordFont = Math.min(34, Math.max(13, s.chordFont + delta)); }
     Store.saveNow();
     renderLayer();
@@ -1975,6 +2269,14 @@
     const content = $('.song-screen .song-content');
     if (content) showPage(content, ui.page);
     scheduleAutoNext();
+  }
+
+  // Листание клавишами/педалью в экране песни (v1.2.24): постраничный режим —
+  // следующая страница, прокручиваемый (аккорды/структура) — прокрутка на экран.
+  function scrollSong(delta) {
+    if (ui.pages > 1) { goPage(delta); return; }
+    const content = $('.song-screen .song-content');
+    if (content) content.scrollBy({ top: delta * content.clientHeight * 0.85, behavior: 'smooth' });
   }
 
   // Постраничная раскладка слов: возвращает число страниц.
@@ -2006,7 +2308,11 @@
         if (fits()) { count = 1; continue; }
       }
       // одна секция не помещается на пустую страницу — режем по строкам
-      const kids = Array.from(node.childNodes);
+      // Сцена оборачивает секцию в .stage-step-node (шапка + section.sec):
+      // разворачиваем строки секции, иначе вся секция уезжает на следующую
+      // страницу целиком, а шапка остаётся одна на пустой странице.
+      const kids = Array.from(node.childNodes).flatMap(k =>
+        (k.matches && k.matches('section.sec')) ? Array.from(k.childNodes) : [k]);
       const stepTag = node.dataset && node.dataset.step;
       node.replaceWith(...kids);
       if (stepTag) kids.forEach(k => { if (k.dataset) k.dataset.step = stepTag; });
@@ -2018,7 +2324,7 @@
           page.removeChild(kid);
           // заголовок секции не оставляем на странице один — переносим вместе с первой строкой
           const heads = [];
-          while (page.lastChild && page.lastChild.matches && page.lastChild.matches('.sec-title, .step-cue')) heads.unshift(page.removeChild(page.lastChild));
+          while (page.lastChild && page.lastChild.matches && page.lastChild.matches('.sec-title, .step-cue, .stage-sec-head')) heads.unshift(page.removeChild(page.lastChild));
           newPage();
           heads.forEach(hd => page.append(hd));
           page.append(kid);
@@ -2066,6 +2372,58 @@
     }, { passive: true });
   }
 
+  // Шторка инструментов песни: то, что нужно не каждую песню.
+  function openSongTools(song) {
+    const mode = ui.mode;
+    const fsStep = mode === 'chords' ? 1 : 2;
+    const rows = [
+      menuRow('eye', 'Роль: ' + profileName(S().profile || 'universal'), 'Что вы видите в песне и на сцене', openRolePicker),
+      h('div', { class: 'set-card' },
+        h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, mode === 'chords' ? 'Шрифт аккордов' : 'Шрифт слов')),
+        h('div', { class: 'sc-ctl' }, h('div', { class: 'pill-group', role: 'group', 'aria-label': 'Размер шрифта' },
+          h('button', { class: 'pill', 'aria-label': 'Уменьшить шрифт', onclick: () => { changeFont(-fsStep); } }, 'A−'),
+          h('button', { class: 'pill', 'aria-label': 'Увеличить шрифт', onclick: () => { changeFont(fsStep); } }, 'A+'))))
+    ];
+    if (mode === 'words') {
+      rows.push(h('div', { class: 'set-card' },
+        h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, 'Куплетов на экране')),
+        h('div', { class: 'sc-ctl' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Куплетов на экране' },
+          [[1, '1'], [2, '2'], [3, '3'], ['auto', 'Авто']].map(([v, label]) =>
+            h('button', { class: String(S().perPage) === String(v) ? 'on' : '', onclick: (e) => {
+              S().perPage = v; Store.saveNow(); ui.page = 0;
+              e.currentTarget.parentElement.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+              e.currentTarget.classList.add('on');
+              renderLayer();
+            } }, label))))));
+    }
+    if (mode === 'chords') {
+      rows.push(h('div', { class: 'set-card' },
+        h('div', { class: 'sc-head' },
+          h('div', { class: 'sc-label' }, 'Автопрокрутка'),
+          h('div', { class: 'sc-hint' }, 'Текст едет сам — руки свободны')),
+        h('div', { class: 'sc-ctl' }, switchBtn(!!ui.auto.on, v => { if (v !== !!ui.auto.on) toggleAutoscroll(song); }, 'Автопрокрутка'))));
+      rows.push(h('div', { class: 'set-card' },
+        h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, 'Скорость прокрутки')),
+        h('div', { class: 'sc-ctl' }, h('div', { class: 'pill-group' },
+          h('button', { class: 'pill', 'aria-label': 'Медленнее', onclick: (e) => { S().autoscroll = Math.max(1, (S().autoscroll || 2) - 1); Store.saveNow(); e.currentTarget.nextSibling.textContent = '×' + S().autoscroll; } }, '−'),
+          h('span', { class: 'pill val' }, '×' + (S().autoscroll || 2)),
+          h('button', { class: 'pill', 'aria-label': 'Быстрее', onclick: (e) => { S().autoscroll = Math.min(6, (S().autoscroll || 2) + 1); Store.saveNow(); e.currentTarget.previousSibling.textContent = '×' + S().autoscroll; } }, '+')))));
+    }
+    if ((S().profile || 'universal') === 'drums') {
+      const metHere = MET.on && MET.songId === song.id;
+      rows.push(h('div', { class: 'set-card' },
+        h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, 'Метроном')),
+        h('div', { class: 'sc-ctl' }, switchBtn(metHere, v => {
+          if (v) { if (MET.on) stopMet(true); startMet(song, false); } else stopMet(false);
+          syncSoundPill(song.id);
+        }, 'Метроном'))));
+    }
+    openDialog('Инструменты', [
+      h('div', { class: 'set-rows' }, rows),
+      h('div', { class: 'dialog-row' }, h('button', { class: 'btn primary', onclick: closeDialog }, 'Готово'))
+    ]);
+  }
+
   // ============================================================ выбор тональности и капо
   function openKeyPicker(song, minorOverride) {
     const ctx = makeCtx(song);
@@ -2074,23 +2432,27 @@
     const isMin = minorOverride !== undefined ? minorOverride : Chords.isMinor(current);
     const keys = isMin ? Chords.MINOR_KEYS : Chords.MAJOR_KEYS;
     const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' } });
+    const set = setContextSet();
+    const inSet = !!(set && set.songIds.includes(song.id));
     const pick = (k) => {
-      Store.updateSong(song.id, { currentKey: k });
+      // В списке служения тональность меняется только для этого списка — библиотека не трогается.
+      if (inSet) Store.updateSetItem(set.id, song.id, { key: k === Chords.normalizeKey(song.currentKey) ? '' : k });
+      else Store.updateSong(song.id, { currentKey: k });
       const s2 = Store.getSong(song.id); if (s2) retunePad(s2);
-      closeDialog(); renderLayer();
+      closeDialog(); renderLayer(); renderHome();
     };
     for (const k of keys) {
       grid.append(h('button', { class: 'pill' + (Chords.normalizeKey(current) === k ? ' on' : ''), style: { justifyContent: 'center', height: '46px' }, onclick: () => pick(k) }, k));
     }
     openDialog('Тональность', [
       h('p', { style: { color: 'var(--muted)', fontSize: '13.5px', margin: '0 0 12px' } },
-        'Оригинал: ' + (original || 'не определён') + '. Сейчас: ' + (current || '—') + (ctx.capo ? ' · капо ' + ctx.capo + ' → играть в ' + ctx.shapes : '') + '.'),
+        'Оригинал: ' + (original || 'не определён') + '. Сейчас звучит: ' + (current || '—') + (ctx.capo ? ' · капо ' + ctx.capo + ' → фигуры ' + ctx.shapes : '') + '.' + (inSet ? ' Меняется только в списке «' + set.name + '».' : '')),
       h('div', { class: 'seg', style: { marginBottom: '12px' } },
         h('button', { class: !isMin ? 'on' : '', onclick: () => openKeyPicker(song, false) }, 'Мажорные'),
         h('button', { class: isMin ? 'on' : '', onclick: () => openKeyPicker(song, true) }, 'Минорные')),
       grid,
       h('div', { class: 'dialog-row' },
-        h('button', { class: 'btn', onclick: () => { Store.updateSong(song.id, { currentKey: original || current }); const s2 = Store.getSong(song.id); if (s2) retunePad(s2); closeDialog(); renderLayer(); } }, 'Вернуть оригинал'),
+        h('button', { class: 'btn', onclick: () => { if (inSet) Store.updateSetItem(set.id, song.id, { key: '' }); else Store.updateSong(song.id, { currentKey: original || current }); const s2 = Store.getSong(song.id); if (s2) retunePad(s2); closeDialog(); renderLayer(); renderHome(); } }, inSet ? 'Как в песне' : 'Вернуть оригинал'),
         h('button', { class: 'btn primary', onclick: closeDialog }, 'Закрыть')
       )
     ]);
@@ -2098,16 +2460,19 @@
 
   function openCapoPicker(song) {
     const ctx = makeCtx(song);
+    const set = setContextSet();
+    const inSet = !!(set && set.songIds.includes(song.id));
+    const easyShapes = ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm'];
     const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' } });
     for (let f = 0; f <= 12; f++) {
       const shapes = f ? Chords.capoKey(ctx.current || ctx.original, f) : (ctx.current || ctx.original);
       grid.append(h('button', {
         class: 'pill' + (ctx.capo === f ? ' on' : ''), style: { justifyContent: 'center', height: '46px', flexDirection: 'column', gap: '0' },
-        onclick: () => { Store.updateSong(song.id, { capo: f }); closeDialog(); renderLayer(); }
-      }, String(f), h('span', { class: 'sub' }, shapes || '—')));
+        onclick: () => { if (inSet) Store.updateSetItem(set.id, song.id, { capo: f }); else Store.updateSong(song.id, { capo: f }); closeDialog(); renderLayer(); renderHome(); }
+      }, String(f), h('span', { class: 'sub' }, (shapes || '—') + (f > 0 && easyShapes.includes(shapes) ? ' · удобно' : ''))));
     }
     openDialog('Каподастр', [
-      h('p', { style: { color: 'var(--muted)', fontSize: '13.5px', margin: '0 0 12px' } }, 'Лад каподастра и аппликатуры, которые играть. Звучащая тональность: ' + (ctx.current || ctx.original || '—') + '.'),
+      h('p', { style: { color: 'var(--muted)', fontSize: '13.5px', margin: '0 0 12px' } }, 'Лад каподастра и фигуры, которые играть. Звучит: ' + (ctx.current || ctx.original || '—') + '. «Удобно» — открытые фигуры без баррэ.' + (inSet ? ' Меняется только в списке «' + set.name + '».' : '')),
       grid,
       h('div', { class: 'dialog-row' }, h('button', { class: 'btn primary', onclick: closeDialog }, 'Закрыть'))
     ]);
@@ -2166,20 +2531,6 @@
   }
 
   // ============================================================ история и сортировка
-  function openSortPicker() {
-    const cur = S().sort || 'title';
-    const opts = [
-      ['title', 'По названию', 'А → Я'],
-      ['recent', 'Недавно играли', 'сначала те, что звучали последними'],
-      ['oldest', 'Давно не играли', 'сначала те, что не звучали дольше всех']
-    ];
-    openDialog('Сортировка песен', opts.map(([v, label, hint]) =>
-      h('button', { class: 'menu-item' + (v === cur ? ' on' : ''), onclick: () => { S().sort = v; Store.saveNow(); closeDialog(); renderHome(); } },
-        icon(v === cur ? 'check' : 'sort'),
-        h('span', { class: 'mi-main' }, h('b', null, label), h('span', { class: 'mi-sub' }, hint)))
-    ).concat([h('div', { class: 'dialog-row' }, h('button', { class: 'btn', onclick: closeDialog }, 'Закрыть'))]));
-  }
-
   function openPlayedDialog(song) {
     const lp = Store.lastPlayed(song);
     const today = todayStr();
@@ -2476,82 +2827,90 @@
   }
   function openSongMenu(song) {
     const st = Store.get();
-    let set = setContextSet() || (st.sets.length ? st.sets[0] : null);
+    const set = setContextSet() || (st.sets.length ? st.sets[0] : null);
     const inSet = set && set.songIds.includes(song.id);
     const mainArr = mainArrangement(song);
-    const lastPlay = Store.lastPlayed(song);
-    const tags = song.tags || [];
-
-    const quick = [
-      menuRow('edit', 'Редактировать песню', 'Текст, аккорды, тональность', () => openEdit(song.id))
-    ];
+    const main = [];
     if (set) {
-      quick.push(menuRow(inSet ? 'list' : 'plus', (inSet ? 'Убрать из списка «' : 'В список «') + set.name + '»', '',
+      main.push(menuRow(inSet ? 'list' : 'plus', (inSet ? 'Убрать из списка «' : 'В список «') + set.name + '»', '',
         () => {
           if (inSet) Store.removeFromSet(set.id, song.id); else Store.addToSet(set.id, song.id);
           if (ui.layer && ui.layer.type === 'song') renderLayer();
+          renderHome();
           toast(inSet ? 'Убрано из списка' : 'Добавлено в список «' + set.name + '»');
         }, { chev: false, mark: inSet ? 'check' : null }));
     } else {
-      quick.push(menuRow('plus', 'Создать список и добавить песню', '', () => promptNewSetForSong(song), { chev: false }));
+      main.push(menuRow('plus', 'Создать список и добавить песню', '', () => promptNewSetForSong(song), { chev: false }));
     }
+    main.push(
+      menuRow('list', 'Структура и подсказки', 'Аранжировка «' + mainArr.name + '» · ' + mainArr.steps.length + ' ' + plural(mainArr.steps.length, 'шаг', 'шага', 'шагов'),
+        () => openRoadmap(song.id, mainArr.id)),
+      menuRow('stage', 'Презентация для ProPresenter', 'Слайды с группами Verse/Chorus', () => openPPExportDialog(song, null)),
+      menuRow('edit', 'Редактировать песню', 'Текст, аккорды, тональность', () => openEdit(song.id)),
+      menuRow('more', 'Ещё', 'Партии, аудио, печать, файлы, история', () => openSongMore(song))
+    );
+    openDialog(song.title, [menuGroup(null, main)]);
+  }
 
-    const structure = [
-      menuRow('list', 'Структура песни', 'Аранжировка «' + mainArr.name + '» · ' + mainArr.steps.length + ' ' + plural(mainArr.steps.length, 'шаг', 'шага', 'шагов'),
-        () => openStructure(song.id)),
-      menuRow('stage', 'Обзор структуры (roadmap)', 'Цветные шаги, подсказки и метки', () => openRoadmap(song.id, mainArr.id))
+  function openSongMore(song) {
+    const mainArr = mainArrangement(song);
+    const lastPlay = Store.lastPlayed(song);
+    const tags = song.tags || [];
+    const groups = [
+      menuGroup('Песня', [
+        menuRow('list', 'Редактор структуры', 'Порядок секций, повторы, подсказки', () => openStructure(song.id)),
+        menuRow('info', 'Заметка к песне', song.notes ? song.notes.slice(0, 48) : 'для команды: вступление, динамика…', () => openSongNotes(song)),
+        menuRow('list', 'Партии инструментов', partsSub(song), () => openPartsDialog(song.id)),
+        menuRow('music', 'Аудио песни', audioMenuSub(song), () => openAudioManage(song.id)),
+        menuRow('tag', 'Темы песни', tags.length ? tags.join(', ') : 'не выбраны', () => openTagsDialog(song))
+      ]),
+      menuGroup('Экран', [
+        menuRow('stage', 'Куплетов на экране', String(S().perPage) === 'auto' ? 'Авто' : String(S().perPage), () => openPerPageDialog())
+      ]),
+      menuGroup('Печать и файлы', [
+        menuRow('printer', 'Печать с аккордами', '', () => printSong(song, true), { chev: false }),
+        menuRow('printer', 'Печать без аккордов', '', () => printSong(song, false), { chev: false }),
+        menuRow('printer', 'Печать партии', (song.parts || []).length ? (song.parts || []).map(x => x.instrument).join(', ').slice(0, 48) : 'партий пока нет', () => openPrintPartDialog(song.id)),
+        menuRow('download', 'Скачать .cho (ChordPro)', 'Для других программ', () => saveChordPro(song), { chev: false }),
+        menuRow('download', 'Скачать .txt с аккордами', '', () => saveSongText(song, true), { chev: false }),
+        menuRow('download', 'Скачать .txt без аккордов', '', () => saveSongText(song, false), { chev: false })
+      ]),
+      menuGroup('История', [
+        menuRow('calendar', lastPlay && lastPlay.date === todayStr() ? 'Играли сегодня — изменить' : 'Играли на служении…',
+          lastPlay ? fmtRel(lastPlay.date) + (lastPlay.service ? ' · ' + lastPlay.service : '') : 'ещё не отмечали',
+          () => openPlayedDialog(song))
+      ].concat((song.played || []).length
+        ? [menuRow('history', 'История песни (' + song.played.length + ')', 'даты и служения', () => openHistoryDialog(song))]
+        : [])),
+      menuGroup(null, [
+        menuRow('trash', 'Удалить песню', '', () => {
+          confirmDialog('Удалить песню?', '«' + song.title + '» будет удалена из библиотеки и из всех списков.' + ((song.audio || []).some(a => a.kind === 'file') ? ' Её аудиофайлы тоже будут удалены с устройства.' : ''), 'Удалить', () => {
+            if (AP.songId === song.id) stopAudio();
+            (song.audio || []).forEach(a => { if (a.kind === 'file' && window.AudioLib) window.AudioLib.del(a.src).catch(() => {}); });
+            Store.deleteSong(song.id);
+            ui.layer = null; ui.setContext = null;
+            renderLayer(); renderHome();
+            toast('Песня удалена');
+          }, true);
+        }, { cls: 'danger', chev: false })
+      ])
     ];
+    openDialog(song.title + ' — ещё', groups);
+  }
 
-    const parts = [
-      menuRow('list', 'Партии инструментов', partsSub(song), () => openPartsDialog(song.id))
-    ];
-    const audio = [
-      menuRow('music', 'Аудио песни', audioMenuSub(song), () => openAudioManage(song.id))
-    ];
-    const history = [
-      menuRow('tag', 'Темы песни', tags.length ? tags.join(', ') : 'не выбраны', () => openTagsDialog(song)),
-      menuRow('calendar', lastPlay && lastPlay.date === todayStr() ? 'Играли сегодня — изменить' : 'Играли на служении…',
-        lastPlay ? fmtRel(lastPlay.date) + (lastPlay.service ? ' · ' + lastPlay.service : '') : 'ещё не отмечали',
-        () => openPlayedDialog(song))
-    ];
-    if ((song.played || []).length) history.push(menuRow('history', 'История песни (' + song.played.length + ')', 'даты и служения', () => openHistoryDialog(song)));
-
-    const screenRows = [
-      menuRow('stage', 'Куплетов на экране', String(S().perPage) === 'auto' ? 'Авто' : String(S().perPage), () => openPerPageDialog(), { chev: true })
-    ];
-    const files = [
-      menuRow('download', 'Слайды для ProPresenter', 'Шаг структуры = слайд · .txt', () => openPPExportDialog(song, null)),
-      menuRow('printer', 'Печать с аккордами', '', () => printSong(song, true), { chev: false }),
-      menuRow('printer', 'Печать без аккордов', '', () => printSong(song, false), { chev: false }),
-      menuRow('printer', 'Печать партии', (song.parts || []).length ? (song.parts || []).map(p => p.instrument).join(', ').slice(0, 48) : 'партий пока нет', () => openPrintPartDialog(song.id)),
-      menuRow('download', 'Скачать .cho (ChordPro)', 'Инлайн-аккорды для других программ', () => saveChordPro(song), { chev: false }),
-      menuRow('download', 'Скачать .txt с аккордами', '', () => saveSongText(song, true), { chev: false }),
-      menuRow('download', 'Скачать .txt без аккордов', '', () => saveSongText(song, false), { chev: false })
-    ];
-
-    const remove = [
-      menuRow('trash', 'Удалить песню', '', () => {
-        confirmDialog('Удалить песню?', '«' + song.title + '» будет удалена из библиотеки и из всех списков.' + ((song.audio || []).some(a => a.kind === 'file') ? ' Её аудиофайлы тоже будут удалены с устройства.' : ''), 'Удалить', () => {
-          if (AP.songId === song.id) stopAudio();
-          (song.audio || []).forEach(a => { if (a.kind === 'file' && window.AudioLib) window.AudioLib.del(a.src).catch(() => {}); });
-          Store.deleteSong(song.id);
-          ui.layer = null; ui.setContext = null;
-          renderLayer(); renderHome();
-          toast('Песня удалена');
-        }, true);
-      }, { cls: 'danger', chev: false })
-    ];
-
-    openDialog(song.title, [
-      menuGroup(null, quick),
-      menuGroup('Структура и подсказки', structure),
-      menuGroup('Экран', screenRows),
-      menuGroup('Партии', parts),
-      menuGroup('Аудио', audio),
-      menuGroup('Темы и история', history),
-      menuGroup('Слайды, печать и файлы', files),
-      menuGroup(null, remove)
+  function openSongNotes(song) {
+    const ta = h('textarea', { rows: 4, maxlength: 2000, placeholder: 'Например: вступление только клавиши, бридж тихо, финал все вместе' });
+    ta.value = song.notes || '';
+    openDialog('Заметка к песне', [
+      h('label', { class: 'field' }, h('span', null, 'Для команды'), ta),
+      h('div', { class: 'dialog-row' },
+        h('button', { class: 'btn', onclick: closeDialog }, 'Отмена'),
+        h('button', { class: 'btn primary', onclick: () => {
+          Store.updateSong(song.id, { notes: ta.value.trim() });
+          closeDialog(); renderLayer(); toast('Заметка сохранена');
+        } }, 'Сохранить'))
     ]);
+    setTimeout(() => ta.focus(), 50);
   }
 
   function promptNewSetForSong(song) {
@@ -2688,8 +3047,10 @@
   function songArrangements(song) {
     return (song.arrangements && song.arrangements.length) ? song.arrangements : [autoArrangement(song)];
   }
-  function mainArrangement(song) {
+  function mainArrangement(song, set) {
     const list = songArrangements(song);
+    const item = effItem(song, set);
+    if (item.arrId) { const picked = list.find(a => a.id === item.arrId); if (picked) return picked; }
     return list.find(a => a.id === song.mainArr) || list[0];
   }
   // Находит секцию текста для шага: по номеру (если название совпало), иначе по названию.
@@ -3101,11 +3462,51 @@
     }
     return blocks.length ? blocks.join('\n\n') + '\n' : '';
   }
+  // Группы слайдов в порядке исполнения — для .pro6 (Verse/Chorus/Bridge, повторы отдельными группами).
+  function ppSlideGroups(song, arr, opts) {
+    opts = opts || {};
+    const secs = songSections(song);
+    const groups = [];
+    for (const step of (arr && arr.steps) || []) {
+      const res = resolveStep(secs, step);
+      if (!res) continue;
+      const lines = (res.sec.blocks || []).filter(b => b.type === 'pair' || b.type === 'lyric').map(b => String(b.text || '').trim()).filter(Boolean);
+      if (!lines.length) continue;
+      const head = opts.cues ? ppCueHead(song, secs, step, res, lines) : '';
+      const slides = [];
+      for (let i = 0; i < lines.length; i += PP_LINES_PER_SLIDE) {
+        const chunk = lines.slice(i, i + PP_LINES_PER_SLIDE);
+        slides.push((head && i === 0 ? [head].concat(chunk) : chunk).join('\n'));
+      }
+      const rep = Math.max(1, Math.min(8, step.rep || 1));
+      for (let r = 0; r < rep; r++) groups.push({ name: secTitle(res.sec, res.i), slides: slides.slice() });
+    }
+    return groups;
+  }
+  function ppPro6(song, set, opts) {
+    if (!window.Pro6) return '';
+    if (!set) {
+      const groups = ppSlideGroups(song, opts.arr || ppArrFor(song, opts.arrs), opts);
+      if (opts.title) groups.unshift({ name: 'Title', slides: [song.title] });
+      return Pro6.buildPresentation({ title: song.title, author: song.author, ccliNumber: song.ccli || '', groups: groups });
+    }
+    const groups = [];
+    const seen = new Set();
+    for (const id of set.songIds || []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const sg = Store.getSong(id);
+      if (!sg) continue;
+      if (opts.title) groups.push({ name: 'Title', slides: [sg.title] });
+      for (const g of ppSlideGroups(sg, ppArrFor(sg, opts.arrs), opts)) groups.push(g);
+    }
+    return Pro6.buildPresentation({ title: set.name, author: '', groups: groups });
+  }
   function openPPHelp() {
     openDialog('Как импортировать в ProPresenter', [
       h('ol', { class: 'pp-help' },
-        h('li', null, 'В ProPresenter 7: File → Import → Text… (или перетащите .txt в окно презентаций).'),
-        h('li', null, 'Пустая строка в файле = новый слайд. Имя файла станет названием презентации — поэтому файл называется как список или песня.'),
+        h('li', null, 'Основной файл — .pro6: в ProPresenter File → Import, выберите файл (или перетащите в библиотеку). Группы Verse/Chorus/Bridge и порядок аранжировки уже внутри.'),
+        h('li', null, 'Если .pro6 импортировался пустым — скачайте запасной .txt: File → Import → Text…, пустая строка = новый слайд. И напишите, какая у вас версия ProPresenter: генератор .pro6 подправим под неё.'),
         h('li', null, 'В файле только слова, без аккордов и пометок. Аккорды и структура с подсказками — отдельно: ⋯ песни → «Скачать .txt с аккордами» и «Обзор структуры» → «Скачать .txt».'),
         h('li', null, 'Общий файл служения: песни идут по порядку списка, каждая начинается титульным слайдом. Если у песни несколько аранжировок, в окне экспорта выберите нужную (по умолчанию основная). Шаг с повтором ×N даёт N одинаковых слайдов, а одинаковые слайды подряд из соседних шагов и пустые слайды в файл не попадают.'),
         h('li', null, 'Шрифт, фон и размер текста задаются темой в ProPresenter; слайды придут без оформления.')
@@ -3146,27 +3547,34 @@
     const rebuild = () => {
       const text = set ? ppSetText(set, st) : ppSongText(song, { cues: st.cues, title: st.title, arr: ppArrFor(song, st.arrs) });
       const n = text.split('\n\n').filter(x => x.trim()).length;
-      const segOpt = (val, onPick) => h('div', { class: 'seg' },
-        h('button', { type: 'button', class: !val ? 'on' : '', onclick: () => onPick(false) }, 'Выкл'),
-        h('button', { type: 'button', class: val ? 'on' : '', onclick: () => onPick(true) }, 'Вкл'));
+      const segOpt = (val, onPick, label) => switchBtn(!!val, onPick, label);
       const arrBlock = ppArrBlock(songs, st, rebuild);
-      openDialog('Слайды для ProPresenter', [
-        h('p', { class: 'pp-info' }, (set ? 'Список «' + set.name + '»: ' : '') + (n ? n + ' ' + plural(n, 'слайд', 'слайда', 'слайдов') : 'пока нет слов') + '. Пустая строка между слайдами — в ProPresenter это новый слайд. В файле только слова, без аккордов.'),
+      openDialog('Презентация для ProPresenter', [
+        h('p', { class: 'pp-info' }, (set ? 'Список «' + set.name + '»: ' : '') + (n ? n + ' ' + plural(n, 'слайд', 'слайда', 'слайдов') : 'пока нет слов') + '. Только слова, без аккордов. Скачайте .pro6 и импортируйте в ProPresenter: File → Import.'),
+        h('div', { class: 'pp-preview', 'aria-label': 'Превью слайдов' },
+          text.split('\n\n').filter(x => x.trim()).slice(0, 24).map(slide =>
+            h('div', { class: 'pp-slide' }, slide.split('\n').map(line => h('div', null, line))))),
         arrBlock,
         h('div', { class: 'pp-opt' }, h('div', null,
             h('div', { class: 'pp-opt-t' }, 'Подсказки в шапке слайда'),
             h('div', { class: 'pp-opt-s' }, 'Первой строкой «[Припев ×2 · тихо · стр. 2: Пауза]» — будет видно на экране')),
-          segOpt(st.cues, v => { st.cues = v; rebuild(); })),
+          segOpt(st.cues, v => { st.cues = v; rebuild(); }, 'Подсказки в шапке слайда')),
         h('div', { class: 'pp-opt' }, h('div', null,
             h('div', { class: 'pp-opt-t' }, set ? 'Титульный слайд перед каждой песней' : 'Титульный слайд с названием'),
             h('div', { class: 'pp-opt-s' }, set ? 'Название песни отдельным слайдом — удобно ориентироваться' : 'Название песни первым слайдом')),
-          segOpt(st.title, v => { st.title = v; rebuild(); })),
+          segOpt(st.title, v => { st.title = v; rebuild(); }, 'Титульный слайд')),
         h('div', { class: 'dialog-row' },
           h('button', { class: 'btn primary', onclick: () => {
+            const xml = ppPro6(song, set, st);
+            if (!xml) { toast('Нет слов для слайдов'); return; }
+            download(set ? safeName(set.name) + '.pro6' : safeName(song.title) + '.pro6', xml, 'application/xml;charset=utf-8');
+            toast('Презентация .pro6 сохранена — импортируйте в ProPresenter');
+          } }, icon('download'), 'Скачать .pro6'),
+          h('button', { class: 'btn', onclick: () => {
             if (!text.trim()) { toast('Нет слов для слайдов'); return; }
             download(set ? safeName(set.name) + '.txt' : safeName(song.title) + '.txt', text);
-            toast('Файл слайдов сохранён');
-          } }, icon('download'), 'Скачать .txt')
+            toast('Запасной .txt сохранён');
+          } }, 'Запасной .txt')
         ),
         h('div', { class: 'dialog-row' },
           h('button', { class: 'btn ghost', onclick: openPPHelp }, icon('info'), 'Как импортировать')
@@ -3368,18 +3776,32 @@
     ]);
   }
 
-  // ============================================================ режим сцены
-  function openStage() {
+  // ============================================================ режим сцены (живое служение по шагам)
+  // Сцена идёт по шагам аранжировки: текущая секция крупно, следующая видна подсказкой,
+  // прыжок в любую секцию — чипами, зацикливание — для репетиции. Вид зависит от роли.
+  function stageSteps(song, set) {
+    const secs = songSections(song);
+    const arr = mainArrangement(song, set);
+    const out = [];
+    (arr.steps || []).forEach((step, idx) => {
+      const res = resolveStep(secs, step);
+      if (!res) return;
+      out.push({ idx: idx, step: step, res: res, title: secTitle(res.sec, res.i), rep: step.rep || 1, note: String(step.note || '').trim() });
+    });
+    return out;
+  }
+  function openStage(stepIdx) {
     const song = currentLayerSong();
     if (!song) return;
     clearAutoNext();
-    const st = S();
     let stage = $('#stage');
     if (stage) stage.remove();
     stage = h('div', { id: 'stage', role: 'dialog', 'aria-label': 'Режим сцены' });
     document.body.append(stage);
     ui.stage.open = true; ui.stage.page = 0; ui.stage.barHidden = false;
     ui.stage.songId = song.id;
+    ui.stage.step = Math.max(0, stepIdx || 0);
+    ui.stage.loop = false;
     renderStage();
     Wake.enable();
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
@@ -3392,40 +3814,82 @@
     if (!stage) return;
     const song = ui.stage.open ? Store.getSong(ui.stage.songId) : null;
     if (!song) { closeStage(); return; }
-    const ctx = makeCtx(song);
-    const st = S();
-    clear(stage);
-    const fs = st.stageFont || 38;
-    const content = h('div', { class: 'stage-content', style: { fontSize: fs + 'px' } });
-    stage.append(content);
-
     const set = setContextSet();
+    const ctx = makeCtx(song, set);
+    const eff = effSong(song, set);
+    const st = S();
+    const role = st.profile || 'universal';
+    const steps = stageSteps(song, set);
+    if (ui.stage.step >= steps.length) ui.stage.step = Math.max(0, steps.length - 1);
+    if (ui.stage.step < 0) ui.stage.step = 0;
+    const cur = steps[ui.stage.step] || null;
+    const nextStep = steps[ui.stage.step + 1] || null;
     const setIndex = set ? set.songIds.indexOf(song.id) : -1;
     const nextId = set && setIndex >= 0 && setIndex < set.songIds.length - 1 ? set.songIds[setIndex + 1] : null;
     const nextSong = nextId ? Store.getSong(nextId) : null;
+    clear(stage);
+    const fs = st.stageFont || 38;
+    const content = h('div', { class: 'stage-content role-' + role, style: { fontSize: fs + 'px' } });
+    content.style.setProperty('--chord-fs', Math.max(16, Math.round(fs * 0.55)) + 'px');
+    stage.append(content);
 
-    const nodes = buildArrangementNodes(song, ctx, false);
-    if (nextSong) {
-      nodes.push(h('div', { class: 'next-card', style: { marginTop: '1.4em' } },
-        h('button', { class: 'btn', onclick: () => goStageSong(nextId) }, 'Следующая: ' + nextSong.title, icon('chevR'))));
-    } else if (set) {
-      nodes.push(h('div', { class: 'next-card', style: { marginTop: '1.4em' } },
-        h('button', { class: 'btn', onclick: () => closeStage() }, 'Конец списка · Закрыть сцену')));
+    if (!cur) {
+      content.append(h('div', { class: 'page' }, h('div', { class: 'stage-empty' }, 'В песне пока нет секций.')));
+      ui.stage.pages = 1;
+    } else if (role === 'drums') {
+      // Барабаны: только структура, темп и подсказки — крупно, без текста.
+      const marks = cueEntriesForSection(song, songSections(song), cur.res.i);
+      const page = h('div', { class: 'page stage-structure' },
+        h('div', { class: 'stage-step-title t-' + sectionTone(cur.title) }, cur.title + (cur.rep > 1 ? ' ×' + cur.rep : '')),
+        eff.tempo ? h('div', { class: 'stage-tempo' }, 'темп ' + eff.tempo + (song.timeSig ? ' · ' + song.timeSig : '')) : null,
+        cur.note ? h('div', { class: 'stage-cue' }, cur.note) : null,
+        marks.length ? h('div', { class: 'stage-marks' }, marks.map(c => h('div', null, 'стр. ' + (c.l + 1) + ' ', cueMark(c.k, c)))) : null
+      );
+      content.append(page);
+      ui.stage.pages = 1; ui.stage.page = 0;
+    } else {
+      const withChords = role === 'musician' || role === 'keys' || role === 'bass';
+      const innerCtx = Object.assign({}, ctx, { showSections: false });
+      const node = buildSectionNode(cur.res.sec, innerCtx, withChords, cur.res.i);
+      const head = h('div', { class: 'stage-sec-head' },
+        h('span', { class: 'stage-sec-title t-' + sectionTone(cur.title) }, cur.title + (cur.rep > 1 ? ' ×' + cur.rep : '')),
+        cur.note && ctx.showCues !== false ? h('span', { class: 'stage-sec-cue' }, cur.note) : null);
+      const wrapNode = h('div', { class: 'stage-step-node' }, head, node || h('div', { class: 'stage-empty' }, '—'));
+      const nodes = [wrapNode];
+      ui.stage.pages = paginate(content, nodes, 1);
+      if (ui.stage.page >= ui.stage.pages) ui.stage.page = ui.stage.pages - 1;
+      if (ui.stage.page < 0) ui.stage.page = 0;
+      content.querySelectorAll('.page').forEach((pg, i) => { pg.hidden = i !== ui.stage.page; });
     }
 
-    ui.stage.pages = paginate(content, nodes, 1);
-    if (ui.stage.page >= ui.stage.pages) ui.stage.page = ui.stage.pages - 1;
-    if (ui.stage.page < 0) ui.stage.page = 0;
-    content.querySelectorAll('.page').forEach((p, i) => { p.hidden = i !== ui.stage.page; });
-
+    const metaBits = [
+      ctx.current ? ctx.current + (ctx.capo ? ' · капо ' + ctx.capo : '') : '',
+      eff.tempo ? 'темп ' + eff.tempo : '', song.timeSig || ''
+    ].filter(Boolean).join(' · ');
+    // Шапка сцены минимальна: выход, песня и одна кнопка инструментов.
+    // Зацикливание, роль и шрифт — в шторке: на служении они не шумят.
     const bar = h('div', { class: 'stage-bar' + (ui.stage.barHidden ? ' hidden' : '') },
-      h('button', { class: 'iconbtn', 'aria-label': 'Закрыть сцену', onclick: () => closeStage() }, icon('x')),
-      h('div', { class: 'title' }, song.title),
-      h('button', { class: 'iconbtn sm', 'aria-label': 'Меньше шрифт', onclick: () => { st.stageFont = Math.max(22, (st.stageFont || 38) - 2); Store.saveNow(); renderStage(); } }, 'A−'),
-      h('button', { class: 'iconbtn sm', 'aria-label': 'Больше шрифт', onclick: () => { st.stageFont = Math.min(96, (st.stageFont || 38) + 2); Store.saveNow(); renderStage(); } }, 'A+')
+      h('button', { class: 'iconbtn stage-exit', 'aria-label': 'Закрыть сцену', onclick: () => confirmCloseStage() }, icon('x')),
+      h('div', { class: 'title' }, song.title, metaBits ? h('span', { class: 'stage-meta' }, metaBits) : null),
+      ui.stage.loop ? h('span', { class: 'stage-loop-mark' }, icon('loop'), 'повтор') : null,
+      h('button', { class: 'iconbtn stage-tools-btn', 'aria-label': 'Инструменты сцены', onclick: () => openStageTools(song) }, icon('settings'))
     );
+    // Чипы шагов: прыжок в любую секцию одним тапом, если аранжировку переиграли на ходу.
+    const chips = h('div', { class: 'stage-chips' + (ui.stage.barHidden ? ' hidden' : ''), role: 'group', 'aria-label': 'Секции песни' },
+      steps.map((sp, i) => h('button', {
+        type: 'button', class: 'stage-chip t-' + sectionTone(sp.title) + (i === ui.stage.step ? ' on' : ''),
+        'aria-pressed': String(i === ui.stage.step),
+        onclick: () => { ui.stage.step = i; ui.stage.page = 0; renderStage(); }
+      }, sp.title + (sp.rep > 1 ? ' ×' + sp.rep : ''))));
+    const nextLabel = nextStep
+      ? 'Дальше: ' + nextStep.title + (nextStep.rep > 1 ? ' ×' + nextStep.rep : '') + (nextStep.note ? ' · ' + nextStep.note : '')
+      : (nextSong ? 'Следующая песня: ' + nextSong.title : (set ? 'Конец списка' : 'Конец песни'));
     const foot = h('div', { class: 'stage-foot' + (ui.stage.barHidden ? ' hidden' : '') },
-      h('span', { class: 'counter' }, (ui.stage.page + 1) + ' / ' + ui.stage.pages)
+      h('button', { class: 'stage-nav', 'aria-label': 'Предыдущая секция', onclick: () => stagePage(-1) }, icon('chevL')),
+      h('div', { class: 'stage-next' },
+        h('div', { class: 'stage-next-label' }, nextLabel),
+        h('span', { class: 'counter' }, 'шаг ' + (ui.stage.step + 1) + ' из ' + Math.max(1, steps.length) + (ui.stage.pages > 1 ? ' · стр. ' + (ui.stage.page + 1) + '/' + ui.stage.pages : '') + (ui.stage.loop ? ' · повтор секции' : ''))),
+      h('button', { class: 'stage-nav', 'aria-label': 'Следующая секция', onclick: () => stagePage(1) }, icon('chevR'))
     );
     const zl = h('div', { class: 'zone left', 'aria-hidden': 'true' });
     const zr = h('div', { class: 'zone right', 'aria-hidden': 'true' });
@@ -3433,34 +3897,84 @@
     zl.addEventListener('click', () => stagePage(-1));
     zr.addEventListener('click', () => stagePage(1));
     zc.addEventListener('click', () => { ui.stage.barHidden = !ui.stage.barHidden; renderStage(); });
-
-    stage.append(bar, foot, zl, zr, zc);
+    stage.append(bar, chips, foot, zl, zr, zc);
+    const onChip = chips.querySelector('.stage-chip.on');
+    if (onChip && onChip.scrollIntoView) onChip.scrollIntoView({ block: 'nearest', inline: 'center' });
     addSwipe(stage, () => stagePage(1), () => stagePage(-1));
   }
 
   function stagePage(delta) {
-    const next = ui.stage.page + delta;
-    if (next < 0) return;
-    if (next >= ui.stage.pages) {
+    const song = Store.getSong(ui.stage.songId);
+    if (!song) return;
+    const steps = stageSteps(song, setContextSet());
+    if (delta > 0) {
+      if (ui.stage.page < ui.stage.pages - 1) { ui.stage.page++; renderStage(); return; }
+      if (ui.stage.loop) { ui.stage.page = 0; renderStage(); return; }
+      if (ui.stage.step < steps.length - 1) { ui.stage.step++; ui.stage.page = 0; renderStage(); return; }
       const set = setContextSet();
-      const song = Store.getSong(ui.stage.songId);
-      const idx = set && song ? set.songIds.indexOf(song.id) : -1;
-      if (set && idx >= 0 && idx < set.songIds.length - 1) { goStageSong(set.songIds[idx + 1]); }
+      const idx = set ? set.songIds.indexOf(song.id) : -1;
+      if (set && idx >= 0 && idx < set.songIds.length - 1) goStageSong(set.songIds[idx + 1]);
       return;
     }
-    ui.stage.page = next;
-    renderStage();
+    if (ui.stage.page > 0) { ui.stage.page--; renderStage(); return; }
+    if (ui.stage.step > 0) { ui.stage.step--; ui.stage.page = 0; renderStage(); return; }
+    const set = setContextSet();
+    const idx = set ? set.songIds.indexOf(song.id) : -1;
+    if (set && idx > 0) goStageSong(set.songIds[idx - 1], true);
   }
 
-  function goStageSong(id) {
+  function goStageSong(id, toEnd) {
     const next = Store.getSong(id);
     if (!next) return;
     ui.stage.songId = id; ui.stage.page = 0;
-    // синхронизируем и экран под сценой
+    ui.stage.step = toEnd ? Math.max(0, stageSteps(next, setContextSet()).length - 1) : 0;
     ui.layer = { type: 'song', songId: id };
     ui.page = 0;
     renderLayer();
     renderStage();
+  }
+
+  // Выход со сцены — осознанный: случайный тап по крестику не уводит
+  // с экрана посреди песни. Escape и педаль работают как раньше.
+  function confirmCloseStage() {
+    openDialog('Выйти со сцены?', [
+      h('p', { class: 'pp-info' }, 'Песня и секция запомнятся — вернуться можно кнопкой «Сцена».'),
+      h('div', { class: 'dialog-row' },
+        h('button', { class: 'btn', onclick: closeDialog }, 'Остаться'),
+        h('button', { class: 'btn primary', onclick: () => { closeDialog(); closeStage(); } }, 'Выйти'))
+    ]);
+  }
+
+  function openStageTools(song) {
+    const st = S();
+    const fontVal = h('span', { class: 'pill val' }, String(st.stageFont || 38));
+    const bumpFont = (d) => {
+      st.stageFont = Math.min(96, Math.max(22, (st.stageFont || 38) + d));
+      Store.saveNow();
+      fontVal.textContent = String(st.stageFont);
+      renderStage();
+    };
+    openDialog('Инструменты сцены', [
+      h('div', { class: 'set-rows' }, [
+        h('div', { class: 'set-card' },
+          h('div', { class: 'sc-head' },
+            h('div', { class: 'sc-label' }, 'Повтор секции'),
+            h('div', { class: 'sc-hint' }, 'Для репетиции: секция не сменится сама')),
+          h('div', { class: 'sc-ctl' }, switchBtn(!!ui.stage.loop, v => {
+            ui.stage.loop = v; renderStage();
+            toast(v ? 'Секция зациклена — для репетиции' : 'Зацикливание выключено');
+          }, 'Зациклить секцию для репетиции'))),
+        menuRow('eye', 'Роль: ' + profileName(st.profile || 'universal'), 'Что вы видите на сцене', openRolePicker),
+        h('div', { class: 'set-card' },
+          h('div', { class: 'sc-head' }, h('div', { class: 'sc-label' }, 'Шрифт сцены')),
+          h('div', { class: 'sc-ctl' }, h('div', { class: 'pill-group', role: 'group', 'aria-label': 'Шрифт сцены' },
+            h('button', { class: 'pill', 'aria-label': 'Меньше шрифт', onclick: () => bumpFont(-2) }, 'A−'),
+            fontVal,
+            h('button', { class: 'pill', 'aria-label': 'Больше шрифт', onclick: () => bumpFont(2) }, 'A+'))))
+      ]),
+      h('p', { class: 'note', style: { marginTop: '12px' } }, 'Тап по центру экрана прячет и показывает управление. Стрелки, пробел и педаль листают секции.'),
+      h('div', { class: 'dialog-row' }, h('button', { class: 'btn primary', onclick: closeDialog }, 'Готово'))
+    ]);
   }
 
   function closeStage(silent) {
@@ -3488,7 +4002,7 @@
     ui.layer = {
       type: 'edit', step: 'paste', songId: songId,
       text: song.body,
-      meta: { title: song.title, author: song.author, key: song.key, capo: song.capo, tempo: song.tempo, strum: song.strum || '', tags: (song.tags || []).slice() }
+      meta: { title: song.title, author: song.author, key: song.key, capo: song.capo, tempo: song.tempo, timeSig: song.timeSig || '', strum: song.strum || '', tags: (song.tags || []).slice() }
     };
     renderLayer();
   }
@@ -3518,9 +4032,8 @@
     ta.value = layer.text || '';
     ta.addEventListener('input', () => { layer.text = ta.value; });
     body.append(
-      h('div', { class: 'note' }, h('b', null, 'Как это работает: '), 'вставьте текст с HolyChords (кнопка «Скопировать текст» над песней) или просто слова. Пюпитр сам найдёт куплеты, припев, бридж и аккорды над словами.'),
-      h('label', { class: 'field' }, h('span', null, 'Текст песни'), ta),
-      h('button', { class: 'btn wide', style: { marginBottom: '10px' }, onclick: pasteFromClipboard(ta, layer) }, icon('clipboard'), 'Вставить из буфера обмена')
+      h('p', { class: 'step-lead' }, h('b', null, 'Шаг 1 из 3. '), 'Вставьте текст песни — с аккордами или просто слова. Секции и аккорды найдутся сами.'),
+      h('label', { class: 'field' }, h('span', null, 'Текст песни'), ta)
     );
     // Открыть файл ChordPro (.cho/.chopro) или обычный .txt: текст кладётся в поле, дальше обычное «Разобрать».
     const fileIn = h('input', { type: 'file', class: 'song-file-input', accept: '.cho,.chopro,.chordpro,.pro,.txt,text/plain', hidden: true });
@@ -3531,15 +4044,17 @@
     });
     body.append(
       fileIn,
-      h('button', { class: 'btn wide', style: { marginBottom: '6px' }, onclick: () => fileIn.click() }, icon('upload'), 'Открыть файл .cho / .txt'),
-      h('div', { class: 'ai-help' }, 'Файл ChordPro (.cho, .chopro) или обычный текст (.txt). Пюпитр прочитает {title}, {artist}, {key}, {capo}, {tempo}, куплеты, припевы и аккорды.')
+      h('div', { class: 'add-ways' },
+        h('button', { class: 'btn', onclick: pasteFromClipboard(ta, layer) }, icon('clipboard'), 'Из буфера'),
+        h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload'), 'Из файла'))
     );
+    const moreWays = h('details', { class: 'set-more add-more' }, h('summary', null, 'Ещё способы'));
     // Диктовка голосом (Web Speech API): текст дописывается в поле. Если браузер не умеет — кнопки нет, только подсказка.
     const Dict = speechCtor();
     if (Dict) {
       const dictBtn = h('button', { class: 'btn wide', 'aria-pressed': 'false', style: { marginBottom: '10px' }, onclick: () => toggleDictation() }, icon('mic'), 'Надиктовать');
       const dictHint = h('div', { class: 'dict-hint', hidden: true });
-      body.append(dictBtn, dictHint);
+      moreWays.append(dictBtn, dictHint);
       function setDictUI(on, interim) {
         dictBtn.classList.toggle('dict-on', !!on);
         dictBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -3590,10 +4105,10 @@
         setDictUI(true, '');
       }
     } else {
-      body.append(h('div', { class: 'ai-help dict-unsupported' }, 'Надиктовать текст голосом нельзя: этот браузер не поддерживает распознавание речи. Оно работает в Chrome, Edge и Safari.'));
+      moreWays.append(h('div', { class: 'ai-help dict-unsupported' }, 'Надиктовать текст голосом нельзя: этот браузер не поддерживает распознавание речи. Оно работает в Chrome, Edge и Safari.'));
     }
     // «Разобрать с ИИ» — если текст уже разметил ИИ (секции и аккорды), Пюпитр проверит, что слова и аккорды не изменились.
-    body.append(
+    moreWays.append(
       h('button', { class: 'btn wide', style: { marginBottom: '6px' }, onclick: () => openAiStep(layer) }, icon('edit'), 'Разобрать с ИИ'),
       h('div', { class: 'ai-help' }, 'Есть ИИ (ChatGPT, Алиса, другой)? Он разметит текст: секции и аккорды. Пюпитр проверит, что слова и аккорды не изменились, и покажет расхождения.')
     );
@@ -3602,7 +4117,7 @@
       const card = rawCard(layer);
       if (card) body.append(card);
     }
-    body.append(h('div', { class: 'note' },
+    moreWays.append(h('div', { class: 'note' },
       h('b', null, 'Где взять текст: '),
       h('ol', null,
         h('li', null, 'Откройте holychords.pro, найдите песню.'),
@@ -3610,6 +4125,7 @@
         h('li', null, 'Вернитесь сюда и нажмите «Вставить из буфера» или вставьте вручную.')
       )
     ));
+    body.append(moreWays);
     foot.append(h('button', { class: 'btn primary', onclick: () => parseDraft(layer) }, layer.type === 'edit' ? 'Обновить' : 'Разобрать', icon('chevR')));
   }
 
@@ -4012,6 +4528,7 @@
       capo: meta.meta.capo ? Math.min(12, Math.max(0, parseInt(meta.meta.capo, 10) || 0)) : (prev.capo || 0),
       tempo: meta.meta.tempo ? (parseInt(meta.meta.tempo, 10) || prev.tempo || 0) : (prev.tempo || 0),
       strum: meta.meta.strum || prev.strum || '',
+      timeSig: meta.meta.timeSig || prev.timeSig || '',
       tags: Array.isArray(prev.tags) ? prev.tags.slice() : Store.normalizeTags(prev.tags || []),
       url: meta.url || prev.url || ''
     };
@@ -4076,53 +4593,65 @@
 
     const stats = parsed.sections.length;
     const chordLines = parsed.blocks.filter(b => b.type === 'pair' || b.type === 'chord').length;
-    const info = layer.importInfo || { stats: {} };
-    const ist = info.stats || {};
-    const recog = [
-      'название ' + (meta.title ? '«' + meta.title + '»' : 'не найдено'),
-      'автор ' + (meta.author ? '«' + meta.author + '»' : 'не указан'),
-      'тональность ' + (meta.key || 'не указана'),
-      'капо ' + (Number(meta.capo) || 0),
-      'темп ' + (Number(meta.tempo) || 'не указан')
-    ];
-    if (meta.strum) recog.push('бой «' + meta.strum + '»');
-    recog.push('буква B: ' + (layer.notation === 'en' ? 'си (англ.)' : 'си-бемоль'));
-    recog.push('секций ' + stats, 'строк с аккордами ' + chordLines);
-    const cleaned = [];
-    if (ist.junk && ist.junk.length) cleaned.push('убрано лишних строк: ' + ist.junk.length);
-    if (ist.metaLines) cleaned.push('строк-мета: ' + ist.metaLines);
-    if (ist.html) cleaned.push('HTML-разметка очищена');
-    if (layer.fromAi) body.append(h('div', { class: 'note reparse-info ai-applied' }, h('b', null, 'Разобрано из ответа ИИ: '), 'слова и аккорды сверены с исходником. Проверьте предпросмотр и нажмите «' + (layer.type === 'edit' ? 'Сохранить' : 'Добавить в библиотеку') + '».'));
-    body.append(
-      h('div', { class: 'note' }, h('b', null, 'Распознано: '), recog.join(' · ') + '.' + (cleaned.length ? ' ' + cleaned.join(' · ').replace(/^./, c => c.toUpperCase()) + '.' : '')),
+    const secChips = parsed.sections.map(sec => sec.title).filter(Boolean);
+    const dup = layer.type !== 'edit' && meta.title
+      ? Store.get().songs.find(x => shareNorm(x.title) === shareNorm(meta.title) && shareNorm(x.author) === shareNorm(meta.author))
+      : null;
+    if (layer.fromAi) body.append(h('div', { class: 'note reparse-info ai-applied' }, h('b', null, 'Разобрано из ответа ИИ: '), 'слова и аккорды сверены с исходником.'));
+    body.append(...[
+      h('p', { class: 'step-lead' }, h('b', null, 'Шаг 2 из 3. '), 'Проверьте, что песня понята правильно, и сохраните.'),
+      h('div', { class: 'recog-chips' },
+        h('span', { class: 'recog-chip' }, meta.key ? 'Тональность ' + meta.key : 'Тональность не найдена'),
+        h('span', { class: 'recog-chip' }, stats + ' ' + plural(stats, 'секция', 'секции', 'секций')),
+        h('span', { class: 'recog-chip' }, chordLines ? 'Аккорды найдены' : 'Без аккордов'),
+        meta.tempo ? h('span', { class: 'recog-chip' }, 'темп ' + meta.tempo) : null,
+        meta.timeSig ? h('span', { class: 'recog-chip' }, 'размер ' + meta.timeSig) : null,
+        Number(meta.capo) ? h('span', { class: 'recog-chip' }, 'капо ' + meta.capo) : null),
+      secChips.length ? h('div', { class: 'recog-chips sec-chips' }, secChips.map(t => h('span', { class: 'recog-chip sec' }, t))) : null,
+      dup ? h('div', { class: 'note dup-note' }, h('b', null, 'Похожая песня уже есть: '), '«' + dup.title + '». При сохранении Пюпитр спросит, что делать — дубль молча не создастся.') : null,
       h('label', { class: 'field' }, h('span', null, 'Название'), titleInput),
-      h('label', { class: 'field' }, h('span', null, 'Автор / исполнитель'), authorInput),
       h('div', { class: 'field-row' },
-        h('label', { class: 'field' }, h('span', null, 'Тональность'), keySel),
-        h('label', { class: 'field' }, h('span', null, 'Каподастр'), capoSel),
-        h('label', { class: 'field' }, h('span', null, 'Темп, bpm'), tempoInput)
-      ),
-      h('label', { class: 'field' }, h('span', null, 'Буква B'), noteSel,
-        h('div', { class: 'help' }, mixed ? 'В тексте есть и B, и H — это русская нотация: B = си-бемоль, H = си' : 'Как читать B: си-бемоль (русская нотация) или си (английская). H — всегда си')),
-      buildTagPicker(meta),
-      preview
-    );
+        h('label', { class: 'field' }, h('span', null, 'Тональность'), keySel)),
+      preview,
+      h('details', { class: 'set-more' },
+        h('summary', null, 'Подробнее: автор, капо, темп, темы'),
+        h('label', { class: 'field' }, h('span', null, 'Автор / исполнитель'), authorInput),
+        h('div', { class: 'field-row' },
+          h('label', { class: 'field' }, h('span', null, 'Каподастр'), capoSel),
+          h('label', { class: 'field' }, h('span', null, 'Темп'), tempoInput)),
+        h('label', { class: 'field' }, h('span', null, 'Буква B'), noteSel,
+          h('div', { class: 'help' }, mixed ? 'В тексте есть и B, и H — это русская нотация: B = си-бемоль, H = си' : 'Как читать B: си-бемоль (русская нотация) или си (английская). H — всегда си')),
+        buildTagPicker(meta))
+    ].filter(Boolean));
 
     foot.append(
       h('button', { class: 'btn', onclick: () => { layer.step = 'paste'; renderLayer(); } }, 'Текст'),
-      h('button', { class: 'btn primary', onclick: () => saveDraft(layer) }, icon('check'), layer.type === 'edit' ? 'Сохранить' : 'Добавить в библиотеку')
+      h('button', { class: 'btn primary', onclick: () => saveDraft(layer) }, icon('check'), 'Сохранить')
     );
   }
 
   function saveDraft(layer) {
     const parsed = layer.parsed || Parser.parseBody(layer.text);
     const meta = layer.meta;
-    const title = String(meta.title || '').trim();
+    let title = String(meta.title || '').trim();
     if (!title) {
-      const inp = $('.screen-body input');
-      if (inp) inp.focus();
-      toast('Впишите название песни');
-      return;
+      const firstLine = parsed.blocks.find(b => (b.type === 'pair' || b.type === 'lyric') && String(b.text || '').trim());
+      title = firstLine ? String(firstLine.text).trim().slice(0, 60) : 'Без названия';
+      meta.title = title;
+    }
+    if (layer.type !== 'edit' && !layer.dupChoice) {
+      const dup = Store.get().songs.find(x => shareNorm(x.title) === shareNorm(title) && shareNorm(x.author) === shareNorm(meta.author));
+      if (dup) {
+        openDialog('Песня уже есть', [
+          h('p', { class: 'pp-info' }, '«' + dup.title + '» уже в библиотеке. Что сделать с новым текстом?'),
+          menuGroup(null, [
+            menuRow('eye', 'Открыть существующую', 'Новый текст не сохранится', () => { renderHome(); openSong(dup.id); }),
+            menuRow('edit', 'Заменить текст существующей', 'Структура и подсказки сохранятся', () => { layer.dupChoice = 'replace:' + dup.id; saveDraft(layer); }),
+            menuRow('plus', 'Сохранить как новую', 'Будут две песни с одним названием', () => { layer.dupChoice = 'new'; saveDraft(layer); })
+          ])
+        ]);
+        return;
+      }
     }
     const body = Parser.serialize(parsed.blocks);
     const key = Chords.normalizeKey(meta.key, layer.notation || 'ru') || Parser.inferKey(parsed.blocks) || '';
@@ -4130,7 +4659,7 @@
     const rawText = String(layer.text || '');
     const data = {
       title: title, author: String(meta.author || '').trim(), key: key, currentKey: key,
-      capo: Number(meta.capo) || 0, tempo: Number(meta.tempo) || 0, strum: String(meta.strum || '').trim(), tags: tags, body: body,
+      capo: Number(meta.capo) || 0, tempo: Number(meta.tempo) || 0, timeSig: meta.timeSig || '', strum: String(meta.strum || '').trim(), tags: tags, body: body,
       raw: rawText, rawNotation: layer.notation === 'en' ? 'en' : 'ru', parserVersion: Parser.VERSION,
       source: meta.url || ''
     };
@@ -4149,6 +4678,12 @@
       toast('Песня сохранена');
       renderHome();
       openSong(layer.songId);
+    } else if (layer.dupChoice && layer.dupChoice.indexOf('replace:') === 0) {
+      const dupId = layer.dupChoice.slice('replace:'.length);
+      Store.updateSong(dupId, data);
+      toast('Песня обновлена');
+      renderHome();
+      openSong(dupId);
     } else {
       const song = Store.addSong(data);
       toast('Песня добавлена');
@@ -4182,15 +4717,17 @@
       if (ui.layer) { closeLayer(); return; }
       return;
     }
+    // Открытое окно (диалог/шторка) — клавиши и педаль не листают под ним (v1.2.24).
+    if (!$('#overlay').hidden) return;
     if (ui.stage.open) {
-      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); stagePage(1); }
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); stagePage(-1); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); stagePage(1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); stagePage(-1); }
       return;
     }
-    if (!$('#overlay').hidden) return;
+    // Листание в экране песни — в любом режиме (слова/аккорды/структура), не только в словах (v1.2.24).
     if (ui.layer && ui.layer.type === 'song' && !/input|textarea|select/i.test((e.target.tagName || ''))) {
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goPage(1); }
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPage(-1); }
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); scrollSong(1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); scrollSong(-1); }
     }
   });
 
@@ -4212,6 +4749,33 @@
 
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ui.installPrompt = e; });
 
+  // Первый запуск: один экран — роль и три шага. Можно пропустить,
+  // больше не показывается (settings.onboarded).
+  function maybeOnboard() {
+    if (S().onboarded) return;
+    if (location.hash && location.hash.indexOf('#set=') >= 0) return; // пришли по ссылке команды — не мешаем
+    const finish = (roleId) => {
+      if (roleId) applyProfile(roleId);
+      S().onboarded = true;
+      Store.saveNow();
+      closeDialog();
+      renderHome();
+    };
+    openDialog('Пюпитр для вашей команды', [
+      h('p', { class: 'pp-info' }, 'Кто вы в команде? Вид песен подстроится под вас, поменять можно в любой момент.'),
+      h('div', { class: 'prof-list onboard-roles' }, PROFILES.filter(([id]) => id !== 'universal').map(([id, name, hint]) =>
+        h('button', { type: 'button', class: 'prof-opt', onclick: () => finish(id) },
+          h('span', { class: 'po-main' }, h('b', null, name), h('span', null, hint)),
+          h('span', { class: 'po-mark' }, icon('chevR'))))),
+      h('ol', { class: 'onboard-steps' },
+        h('li', null, h('b', null, 'Добавьте песни'), ' — вставьте текст с аккордами, Пюпитр разберёт сам.'),
+        h('li', null, h('b', null, 'Соберите список'), ' на служение и отправьте ссылку команде.'),
+        h('li', null, h('b', null, 'Нажмите «Начать служение»'), ' — текущая секция крупно, следующая видна заранее.')),
+      h('div', { class: 'dialog-row' },
+        h('button', { class: 'btn ghost', onclick: () => finish(null) }, 'Пропустить'))
+    ]);
+  }
+
   function boot() {
     Store.load();
     applyTheme();
@@ -4221,6 +4785,7 @@
     renderHome();
     renderLayer();
     checkShareHash();
+    maybeOnboard();
     window.addEventListener('hashchange', checkShareHash);
     registerSW();
     window.addEventListener('resize', () => {
