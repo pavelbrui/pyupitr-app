@@ -50,8 +50,6 @@
         mode: 'words',
         profile: 'universal',
         bLetter: 'ru',
-        chordDeg: false,
-        shapeView: 'piano',
         autoscroll: 2,
         autoNext: 0,
         lang: 'ru',
@@ -63,8 +61,13 @@
         audioRate: 1,
         padVolume: 60,
         metVolume: 60,
+        lastBackupAt: 0,
         firstRun: true,
-        whatsNewSeen: ''
+        onboarded: false,
+        whatsNewSeen: '',
+        chordMode: 'letters', // letters | degrees (ступени Nashville) | simple (простые аккорды)
+        favOnly: false,
+        shapeView: 'piano' // piano | guitar — аппликатуры аккордов
       }
     };
   }
@@ -178,9 +181,14 @@
       currentKey: s.currentKey || s.key || '',
       capo: Number(s.capo) || 0,
       tempo: Number(s.tempo) || 0,
+      timeSig: /^\d{1,2}\/\d{1,2}$/.test(String(s.timeSig || '').trim()) ? String(s.timeSig).trim() : '',
+      durationMin: Math.min(30, Math.max(0, Number(s.durationMin) || 0)),
+      notes: String(s.notes || s.note || '').slice(0, 2000), // note — поле заметки из v1.2.28, складываем в notes
+      fav: !!s.fav,
+      lang: ['ru','ua','pl','en'].includes(s.lang) ? s.lang : '',
+      linkId: String(s.linkId || '').slice(0, 40),
+      ccli: String(s.ccli || '').trim().slice(0, 40),
       strum: String(s.strum || '').trim(),
-      // Заметка к песне: свободный текст до 300 знаков, показывается плашкой под панелью песни.
-      note: String(s.note || '').replace(/\s+/g, ' ').trim().slice(0, 300),
       tags: normalizeTags(s.tags),
       body: body,
       // Исходник: сырой текст, как вставил пользователь (до чистки и нормализации). У старых песен без raw
@@ -252,14 +260,6 @@
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function dateStr(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  // 'YYYY-MM-DD', только существующая дата (месяц 13 и 30 февраля отбрасываются); иначе пустая строка.
-  function normDate(v) {
-    const str = String(v || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return '';
-    const p = str.split('-');
-    const d = new Date(+p[0], +p[1] - 1, +p[2]);
-    return (d.getFullYear() === +p[0] && d.getMonth() === +p[1] - 1 && d.getDate() === +p[2]) ? str : '';
-  }
 
   // История: [{date:'YYYY-MM-DD', service:'…', at: timestamp}], новые сверху.
   function normalizePlayed(list) {
@@ -281,23 +281,73 @@
     return out;
   }
 
+  // Настройки песни именно в этом списке служения (override, библиотеку не трогает):
+  // items: { songId: {key, capo, tempo, arrId, note, durationMin} } — пустые поля = как в песне.
+  function normalizeSetItem(raw) {
+    const x = raw && typeof raw === 'object' ? raw : {};
+    const out = {};
+    const key = String(x.key || '').trim().slice(0, 12);
+    if (key) out.key = key;
+    if (x.capo !== undefined && x.capo !== null && x.capo !== '') out.capo = Math.min(12, Math.max(0, Math.round(Number(x.capo) || 0)));
+    const tempo = Math.round(Number(x.tempo) || 0);
+    if (tempo >= 30 && tempo <= 260) out.tempo = tempo;
+    const arrId = String(x.arrId || '').trim().slice(0, 80);
+    if (arrId) out.arrId = arrId;
+    const note = String(x.note || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    if (note) out.note = note;
+    const dur = Number(x.durationMin) || 0;
+    if (dur > 0) out.durationMin = Math.min(30, dur);
+    return out;
+  }
+  function normalizeSetItems(raw, songIds) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    for (const id of songIds || []) {
+      const item = normalizeSetItem(raw[id]);
+      if (Object.keys(item).length) out[id] = item;
+    }
+    return out;
+  }
+  // 'YYYY-MM-DD', только существующая дата; иначе пустая строка.
+  function normDate(v) {
+    const str = String(v || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return '';
+    const p = str.split('-');
+    const d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return (d.getFullYear() === +p[0] && d.getMonth() === +p[1] - 1 && d.getDate() === +p[2]) ? str : '';
+  }
+  function normalizeSet(x) {
+    const songIds = Array.isArray(x.songIds) ? x.songIds.filter(id => typeof id === 'string') : [];
+    return {
+      id: x.id,
+      name: String(x.name || 'Служение').trim().slice(0, 80) || 'Служение',
+      songIds: songIds,
+      items: normalizeSetItems(x.items, songIds),
+      note: String(x.note || '').slice(0, 500),
+      date: normDate(x.date),
+      createdAt: x.createdAt || Date.now(),
+      updatedAt: x.updatedAt || x.createdAt || Date.now()
+    };
+  }
+
   function normalizeState(raw) {
     const base = defaults();
     const st = raw && typeof raw === 'object' ? raw : {};
     const out = {
       version: 1,
       songs: Array.isArray(st.songs) ? st.songs.map(normalizeSong) : [],
-      sets: Array.isArray(st.sets) ? st.sets.filter(x => x && x.id).map(x => ({
-        id: x.id, name: String(x.name || 'Служение'), songIds: Array.isArray(x.songIds) ? x.songIds.slice() : [], createdAt: x.createdAt || Date.now(),
-        date: normDate(x.date)
-      })) : [],
+      sets: Array.isArray(st.sets) ? st.sets.filter(x => x && x.id).map(normalizeSet) : [],
       settings: Object.assign(base.settings, st.settings && typeof st.settings === 'object' ? st.settings : {})
     };
     if (out.settings.structMode !== 'simple') out.settings.structMode = 'full';
-    if (['universal', 'vocal', 'musician', 'drums', 'bass'].indexOf(out.settings.profile) < 0) out.settings.profile = 'universal';
+    if (['universal', 'vocal', 'musician', 'keys', 'drums', 'bass', 'media'].indexOf(out.settings.profile) < 0) out.settings.profile = 'universal';
+    if (['words', 'chords', 'structure'].indexOf(out.settings.mode) < 0) out.settings.mode = 'words';
     // Чистим ссылки на несуществующие песни.
     const ids = new Set(out.songs.map(s => s.id));
-    out.sets.forEach(set => { set.songIds = set.songIds.filter(id => ids.has(id)); });
+    out.sets.forEach(set => {
+      set.songIds = set.songIds.filter(id => ids.has(id));
+      set.items = normalizeSetItems(set.items, set.songIds);
+    });
     return out;
   }
 
@@ -312,10 +362,10 @@
       createdAt: now, updatedAt: now
     });
     st.songs.push(song);
-    st.sets.push({ id: uid(), name: 'Воскресное служение', songIds: [song.id], createdAt: now });
+    st.sets.push(normalizeSet({ id: uid(), name: 'Воскресное служение', songIds: [song.id], createdAt: now }));
   }
 
-  // Примеры песен (меню ⋯ → «Библиотека» → «Добавить примеры песен»): простые учебные тексты,
+  // Примеры песен (Настройки → «Данные» → «Добавить примеры песен»): простые учебные тексты,
   // показывают аккорды, повтор припева, каподастр с боем, заметку к песне и табы.
   const DEMO_SONGS = [
     {
@@ -411,6 +461,7 @@
     if (added) saveNow();
     return added;
   }
+
 
   let state = null;
   let saveTimer = null;
@@ -512,12 +563,15 @@
   function deleteSong(id) {
     const st = get();
     st.songs = st.songs.filter(s => s.id !== id);
-    st.sets.forEach(set => { set.songIds = set.songIds.filter(x => x !== id); });
+    st.sets.forEach(set => {
+      set.songIds = set.songIds.filter(x => x !== id);
+      if (set.items) delete set.items[id];
+    });
     saveNow();
   }
 
   function addSet(name, date) {
-    const set = { id: uid(), name: String(name || 'Служение').trim() || 'Служение', songIds: [], createdAt: Date.now(), date: normDate(date) };
+    const set = normalizeSet({ id: uid(), name: name, songIds: [], createdAt: Date.now(), date: date });
     get().sets.push(set);
     saveNow();
     return set;
@@ -525,14 +579,33 @@
 
   function renameSet(id, name) {
     const set = getSet(id);
-    if (set) { set.name = String(name || '').trim() || set.name; saveNow(); }
+    if (set) { set.name = String(name || '').trim() || set.name; set.updatedAt = Date.now(); saveNow(); }
   }
   // Дата служения у списка: 'YYYY-MM-DD' или пустая строка (убрать дату).
   function setSetDate(id, date) {
     const set = getSet(id);
     if (!set) return;
     set.date = normDate(date);
+    set.updatedAt = Date.now();
     saveNow();
+  }
+
+  // Настройки песни в конкретном списке (тональность воскресенья и т.п.).
+  function getSetItem(setId, songId) {
+    const set = getSet(setId);
+    if (!set || !set.items) return {};
+    return set.items[songId] || {};
+  }
+  function updateSetItem(setId, songId, patch) {
+    const set = getSet(setId);
+    if (!set || !set.songIds.includes(songId)) return null;
+    if (!set.items) set.items = {};
+    const next = normalizeSetItem(Object.assign({}, set.items[songId] || {}, patch || {}));
+    if (Object.keys(next).length) set.items[songId] = next;
+    else delete set.items[songId];
+    set.updatedAt = Date.now();
+    saveNow();
+    return next;
   }
 
   function deleteSet(id) {
@@ -548,12 +621,17 @@
 
   function addToSet(setId, songId) {
     const set = getSet(setId);
-    if (set && !set.songIds.includes(songId)) { set.songIds.push(songId); saveNow(); }
+    if (set && !set.songIds.includes(songId)) { set.songIds.push(songId); set.updatedAt = Date.now(); saveNow(); }
   }
 
   function removeFromSet(setId, songId) {
     const set = getSet(setId);
-    if (set) { set.songIds = set.songIds.filter(x => x !== songId); saveNow(); }
+    if (set) {
+      set.songIds = set.songIds.filter(x => x !== songId);
+      if (set.items) delete set.items[songId];
+      set.updatedAt = Date.now();
+      saveNow();
+    }
   }
 
   function moveInSet(setId, songId, delta) {
@@ -563,6 +641,7 @@
     const j = i + delta;
     if (i < 0 || j < 0 || j >= set.songIds.length) return;
     const tmp = set.songIds[i]; set.songIds[i] = set.songIds[j]; set.songIds[j] = tmp;
+    set.updatedAt = Date.now();
     saveNow();
   }
 
@@ -644,17 +723,28 @@
     } else {
       const existing = new Set(st.songs.map(s => s.id));
       const byTitle = new Map(st.songs.map(s => [s.title.toLowerCase() + '|' + s.author.toLowerCase(), s]));
+      const idMap = new Map(); // id из файла → id в этой библиотеке (песня могла уже быть под другим id)
       for (const raw of obj.songs) {
         const s = normalizeSong(raw);
         const key = s.title.toLowerCase() + '|' + s.author.toLowerCase();
-        if (existing.has(s.id) || byTitle.has(key)) continue;
-        st.songs.push(s); existing.add(s.id); byTitle.set(key, s);
+        const dup = byTitle.get(key);
+        if (existing.has(s.id)) { idMap.set(s.id, s.id); continue; }
+        if (dup) { idMap.set(s.id, dup.id); continue; }
+        st.songs.push(s); existing.add(s.id); byTitle.set(key, s); idMap.set(s.id, s.id);
       }
       for (const rawSet of (obj.sets || [])) {
-        if (!rawSet || !rawSet.songIds) continue;
+        if (!rawSet || !Array.isArray(rawSet.songIds)) continue;
         let target = st.sets.find(x => x.name === rawSet.name);
-        if (!target) { target = { id: uid(), name: rawSet.name || 'Служение', songIds: [], createdAt: Date.now() }; st.sets.push(target); }
-        for (const id of rawSet.songIds) if (getSong(id) && !target.songIds.includes(id)) target.songIds.push(id);
+        if (!target) { target = normalizeSet({ id: uid(), name: rawSet.name, songIds: [], createdAt: Date.now() }); st.sets.push(target); }
+        if (!target.items) target.items = {};
+        for (const id of rawSet.songIds) {
+          const localId = idMap.get(id) || id;
+          if (!getSong(localId)) continue;
+          if (!target.songIds.includes(localId)) target.songIds.push(localId);
+          const item = normalizeSetItem(rawSet.items && rawSet.items[id]);
+          if (Object.keys(item).length && !target.items[localId]) target.items[localId] = item;
+        }
+        target.updatedAt = Date.now();
       }
     }
     saveNow();
@@ -676,6 +766,7 @@
     normalizeAudio, setAudio, addAudio, removeAudio, moveAudio, renameAudio,
     normalizeParts, addPart, updatePart, removePart, PART_TYPES,
     addSet, renameSet, setSetDate, deleteSet, setHasSong, addToSet, removeFromSet, moveInSet,
+    getSetItem, updateSetItem, normalizeSet, normalizeSetItem, normalizeState,
     markPlayed, unmarkPlayed, lastPlayed, playedServices, dateStr,
     tagKey, normalizeTags, allTags, setTags,
     exportData, importData, resetAll, normalizeSong, DEMO_BODY, DEMO_SONGS, addDemoSongs

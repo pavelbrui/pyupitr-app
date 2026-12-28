@@ -9,7 +9,7 @@
   --line-strong: rgba(255, 255, 255, .14);
   --text: #eef2f7;
   --text-2: #b9c3d3;
-  --muted: #7f8ba0;
+  --muted: #93a1b5;
   --accent: #f2b25c;
   --accent-2: #ffd28a;
   --accent-ink: #1d1305;
@@ -20,6 +20,9 @@
   --ok: #6fd08c;
   --shadow: 0 12px 40px rgba(0, 0, 0, .45);
   --radius: 16px;
+  --radius-l: 22px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px;
+  --tap: 44px; --tap-stage: 52px;
   --radius-s: 11px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -37,7 +40,7 @@ html[data-theme="day"] {
   --line-strong: rgba(40, 32, 20, .18);
   --text: #1f2430;
   --text-2: #454d5c;
-  --muted: #7b7468;
+  --muted: #6b6252;
   --accent: #b4621a;
   --accent-2: #8f4c10;
   --accent-ink: #fff8ee;
@@ -214,7 +217,8 @@ html[data-theme="day"] .seg button.on { background: var(--bg-2); box-shadow: 0 1
 
 /* ---------- шторка выбора ---------- */
 #overlay {
-  position: fixed; inset: 0; background: rgba(4, 7, 12, .62); z-index: 40;
+  /* Выше сцены (z-index: 50): инструменты и выход со сцены — шторки. */
+  position: fixed; inset: 0; background: rgba(4, 7, 12, .62); z-index: 70;
   display: flex; align-items: flex-end; justify-content: center;
   backdrop-filter: blur(3px);
 }
@@ -243,7 +247,7 @@ html[data-theme="day"] .seg button.on { background: var(--bg-2); box-shadow: 0 1
 .toast {
   position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translateX(-50%);
   background: var(--bg-4); color: var(--text); padding: 11px 18px; border-radius: 13px;
-  font-size: 14.5px; box-shadow: var(--shadow); z-index: 60; max-width: 88vw; text-align: center;
+  font-size: 14.5px; box-shadow: var(--shadow); z-index: 80; max-width: 88vw; text-align: center;
   border: 1px solid var(--line-strong);
 }
 
@@ -593,57 +597,6 @@ html[data-theme="day"] .seg button.on { background: var(--bg-2); box-shadow: 0 1
 .menu-item .mi-chev { width: 17px; height: 17px; margin-left: auto; opacity: .45; }
 .menu-item .mi-check { width: 19px; height: 19px; margin-left: auto; color: var(--accent); }
 .menu-card .menu-item .mi-main { flex: 1; }
-/* Точка «есть новое»: в строке меню и на кнопке меню главного экрана. */
-.mi-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-left: auto; }
-.mi-dot + .mi-chev { margin-left: 8px; }
-.menu-btn { position: relative; }
-.menu-btn.has-new::after {
-  content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 0 2px var(--bg); pointer-events: none;
-}
-/* «Что нового»: список версий в окне. */
-.wn-lead { margin: -4px 0 12px; font-size: 14px; color: var(--muted); }
-.wn-row { padding: 10px 0 11px; border-top: 1px solid var(--line); }
-.wn-row:first-of-type { border-top: 0; padding-top: 2px; }
-.wn-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-.wn-v { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .01em; }
-.wn-d { font-size: 12px; color: var(--muted); }
-.wn-item { font-size: 15px; line-height: 1.5; color: var(--text-2); }
-.wn-item + .wn-item { margin-top: 4px; }
-/* «Как пользоваться»: короткие подсказки по экранам с поиском. */
-.guide-list { margin: 4px 0 12px; }
-.guide-sec { padding: 10px 0 11px; border-top: 1px solid var(--line); }
-.guide-sec:first-child { border-top: 0; padding-top: 2px; }
-.guide-t { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
-.guide-p { font-size: 14.5px; line-height: 1.5; color: var(--text-2); margin: 0 0 4px; }
-.guide-p:last-child { margin-bottom: 0; }
-
-/* «Аппликатуры аккордов»: карточка на аккорд с мини-клавиатурой пианино. */
-.piano-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
-.piano-card {
-  background: var(--bg-3); border: 1px solid var(--line); border-radius: 14px;
-  padding: 10px 10px 9px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
-}
-.pc-name { font-size: 17px; font-weight: 700; color: var(--accent); line-height: 1.2; }
-.pc-notes { font-size: 12.5px; line-height: 1.35; color: var(--text-2); text-align: center; }
-.piano { width: 100%; max-width: 150px; height: auto; display: block; }
-.piano .pk { fill: #e9edf3; stroke: rgba(20, 26, 36, .35); stroke-width: 1; }
-.piano .pk.bk { fill: #1a2029; stroke: #0e1218; }
-.piano .pk.on { fill: var(--accent); stroke: rgba(120, 70, 10, .55); }
-.piano .pk.bk.on { fill: var(--accent-2); stroke: rgba(120, 70, 10, .55); }
-.piano .pk.on.bass { stroke: var(--chord); stroke-width: 2; }
-/* гитарные аппликатуры в том же окне: гриф, лады, точки и метки струн */
-.guitar { width: 100%; max-width: 150px; height: auto; display: block; }
-.guitar .gt-nut { stroke: var(--text); }
-.guitar .gt-fret { stroke: var(--line-strong); }
-.guitar .gt-str { stroke: var(--muted); }
-.guitar .gt-dot { fill: var(--accent); }
-.guitar .gt-mark { fill: var(--muted); font-size: 11px; text-anchor: middle; font-family: var(--font); }
-.guitar .gt-base { fill: var(--muted); font-size: 10px; font-family: var(--font); }
-.pc-noshape { font-size: 12.5px; line-height: 1.35; color: var(--muted); text-align: center; padding: 14px 6px; }
-.shape-seg { display: inline-flex; margin: 0 0 8px; }
-.shape-hint { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--muted); }
-
 .hist-title { margin: -4px 0 10px; color: var(--muted); font-size: 14px; }
 .hist-list { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; }
 .hist-row { display: flex; align-items: center; gap: 8px; padding: 8px 2px 8px 4px; border-bottom: 1px solid var(--line); }
@@ -731,10 +684,6 @@ html[data-theme="day"] .seg button.on { background: var(--bg-2); box-shadow: 0 1
 .set-actions { flex-wrap: wrap; row-gap: 8px; }
 .set-actions-r { display: flex; flex-wrap: wrap; row-gap: 8px; justify-content: flex-end; gap: 6px; margin-left: auto; min-width: 0; }
 .set-actions .btn.sm { padding: 6px 8px; }
-.set-date-row { display: flex; padding: 0 4px 10px; }
-.set-date { max-width: 100%; }
-.set-date span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 .struct-mode { display: flex; margin: 0 0 10px; }
 .struct-mode .seg { flex: 1; }
 .struct-mode .seg button { flex: 1; min-height: 40px; font-size: 14.5px; }
@@ -912,17 +861,6 @@ input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; disp
 .part-preview { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-3); font-family: var(--mono); font-size: 13.5px; line-height: 1.5; white-space: pre; overflow-x: auto; color: var(--text); }
 .part-preview.empty { color: var(--muted); font-family: inherit; white-space: normal; }
 .parts-bar { flex: none; display: flex; gap: 6px; padding: 0 10px 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-/* заметка к песне: плашка под панелью песни, нажатие — редактировать */
-.song-note {
-  flex: none; display: flex; align-items: flex-start; gap: 8px; text-align: left; width: auto;
-  margin: 0 10px 6px; padding: 8px 11px; border-radius: 12px;
-  background: var(--bg-2); border: 1px solid var(--line-strong);
-  color: var(--text-2); font: inherit; font-size: 13.5px; line-height: 1.35; font-weight: 500;
-}
-.song-note svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--accent); }
-.song-note span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.field textarea.note-input { min-height: 0; font-family: var(--font); font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-x: hidden; }
-
 .parts-bar::-webkit-scrollbar { display: none; }
 .part-chip { flex: none; height: 44px; padding: 0 14px; border-radius: 22px; background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: 13.5px; font-weight: 650; white-space: nowrap; }
 .part-chip.on { color: var(--accent); border-color: rgba(242, 178, 92, .45); background: var(--accent-soft); }
@@ -953,3 +891,278 @@ input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; disp
 .prof-opt.on .po-mark { background: var(--accent); border-color: var(--accent); }
 .prof-opt .po-mark svg { width: 15px; height: 15px; }
 .prof-note { margin: 8px 4px 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+
+/* ---------- v1.3: роли, живая сцена по шагам, простой импорт ---------- */
+.iconbtn.sm { width: 44px; height: 44px; }
+.seg button { min-height: 44px; }
+.song-tools .seg button { height: 44px; }
+.pill { height: 44px; padding: 0 12px; }
+.pill.sm { height: 44px; }
+.btn.sm { min-height: 44px; padding: 8px 14px; }
+.searchbox .mic-btn { width: 44px; height: 44px; }
+.role-line { padding-bottom: 8px; }
+.role-pill { border-color: rgba(242, 178, 92, .45); color: var(--accent); }
+.set-summary { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 0 4px 8px; }
+.set-summary b { font-size: 17px; }
+.set-summary span { color: var(--muted); font-size: 13px; }
+.row-actions .has-item { color: var(--accent); }
+.recog-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.recog-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 18px; background: var(--bg-3); border: 1px solid var(--line); font-size: 13.5px; font-weight: 650; color: var(--text-2); }
+.recog-chip.sec { color: var(--accent); border-color: rgba(242, 178, 92, .4); }
+.dup-note { border-color: rgba(242, 178, 92, .55); }
+details.set-more { margin: 10px 0; }
+details.set-more > summary { min-height: 44px; display: flex; align-items: center; padding: 6px 4px; font-weight: 700; color: var(--text-2); cursor: pointer; }
+.set-example-wrap { padding: 8px 4px 2px; }
+.set-example { line-height: 1.25; font-weight: 650; }
+.set-example .se-chord { display: block; color: var(--chord); font-family: var(--mono); font-weight: 750; }
+.struct-meta { font-size: 15px; color: var(--muted); margin: 2px 0 14px; line-height: 1.45; }
+.structure-page .rm-step { min-height: 56px; }
+.pp-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 300px; overflow-y: auto; margin: 0 0 12px; padding: 2px; }
+.pp-slide { background: #05070a; color: #f4f6fa; border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px; text-align: center; font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; justify-content: center; min-height: 92px; }
+html[data-theme="day"] .pp-slide { background: #10141c; }
+.print-song { break-inside: avoid; margin-bottom: 28px; }
+
+/* сцена: шапка, чипы шагов, следующая секция */
+#stage .stage-content { padding-top: calc(112px + var(--safe-t)); padding-bottom: calc(96px + var(--safe-b)); }
+#stage .stage-bar .title { display: flex; flex-direction: column; gap: 1px; }
+#stage .stage-meta { font-size: 12.5px; color: #9aa6b8; font-weight: 550; }
+#stage .stage-chips { position: absolute; left: 0; right: 0; top: calc(58px + var(--safe-t)); z-index: 3; display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 8px; scrollbar-width: none; transition: opacity .2s; }
+#stage .stage-chips::-webkit-scrollbar { display: none; }
+#stage .stage-chips.hidden { opacity: 0; pointer-events: none; }
+#stage .stage-chip { flex: none; min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #c8d2e0; font-size: 14px; font-weight: 700; }
+#stage .stage-chip.on { background: #f2b25c; border-color: transparent; color: #1c1408; }
+#stage .stage-foot { justify-content: space-between; gap: 10px; background: linear-gradient(0deg, rgba(5,7,10,.98) 55%, rgba(5,7,10,0)); }
+#stage .stage-nav { width: 56px; height: 52px; flex: none; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #f4f6fa; display: grid; place-items: center; }
+#stage .stage-nav svg { width: 26px; height: 26px; }
+#stage .stage-next { flex: 1; min-width: 0; text-align: center; }
+#stage .stage-next-label { font-size: 16px; font-weight: 750; color: #ffd28a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stage .stage-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: .35em; }
+#stage .stage-sec-title { font-size: .62em; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #f2b25c; }
+#stage .stage-sec-cue { font-size: .5em; font-weight: 750; color: #ffd28a; background: rgba(242,178,92,.16); border: 1px solid rgba(242,178,92,.45); padding: .18em .55em; border-radius: 999px; }
+#stage .stage-structure { text-align: center; padding-top: 6vh; }
+#stage .stage-step-title { font-size: 1.7em; font-weight: 850; line-height: 1.1; color: #f4f6fa; }
+#stage .stage-tempo { font-size: .8em; color: #9aa6b8; margin-top: .4em; font-variant-numeric: tabular-nums; }
+#stage .stage-cue { font-size: .85em; font-weight: 800; color: #ffd28a; margin-top: .7em; }
+#stage .stage-marks { font-size: .55em; color: #c8d2e0; margin-top: 1em; line-height: 1.7; }
+#stage .stage-empty { text-align: center; color: #9aa6b8; padding-top: 18vh; font-size: .7em; }
+/* сцена для гитары/клавиш/баса: аккорды видны */
+#stage .stage-content.role-musician .line, #stage .stage-content.role-keys .line, #stage .stage-content.role-bass .line { display: flex; }
+#stage .stage-content.role-musician .line.plain, #stage .stage-content.role-keys .line.plain, #stage .stage-content.role-bass .line.plain { display: block; }
+#stage .stage-content.role-musician .w, #stage .stage-content.role-keys .w, #stage .stage-content.role-bass .w { display: inline-flex; }
+#stage .stage-content.role-musician .w .cs, #stage .stage-content.role-keys .w .cs, #stage .stage-content.role-bass .w .cs { display: flex; }
+#stage .stage-content.role-musician .w.tail, #stage .stage-content.role-keys .w.tail, #stage .stage-content.role-bass .w.tail { display: inline-flex; }
+#stage .stage-content.role-musician .line.chordline, #stage .stage-content.role-keys .line.chordline, #stage .stage-content.role-bass .line.chordline { display: flex; }
+#stage .stage-content .w .c { font-size: var(--chord-fs, .58em); color: #7fd4c1; }
+.song-list > li { min-width: 0; }
+.song-list > li > li { flex: 1; min-width: 0; list-style: none; }
+.row-actions { flex: none; display: flex; align-items: center; }
+.role-line { flex-wrap: wrap; }
+.song-list > li > li > .song-row { width: 100%; }
+#stage .stage-bar .title { display: block; }
+#stage .stage-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- v1.4: нативный дизайн, спокойная плотность ---------- */
+/* Фокус виден всегда, нажатие чувствуется, выключенное читаемо. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+button { transition: background-color .15s, color .15s, transform .1s; }
+button:disabled { opacity: .45; cursor: default; }
+
+/* Главная: поиск + фильтр одной строкой, роль тихой строкой. */
+.searchbar { display: flex; gap: 8px; align-items: stretch; }
+.searchbox { flex: 1; min-width: 0; border-radius: 16px; height: 48px; }
+.filter-btn { position: relative; width: 48px; height: 48px; border-radius: 16px; background: var(--bg-3); border: 1px solid var(--line); color: var(--text-2); }
+.filter-btn.on { color: var(--accent); border-color: rgba(242, 178, 92, .45); }
+.filter-dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.filter-tags { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+.role-line { align-items: center; }
+.role-pill { background: transparent; border-color: var(--line); color: var(--text); font-weight: 700; }
+.role-pill svg { color: var(--accent); }
+.role-hint { color: var(--muted); font-size: 13px; }
+
+/* Список песен: спокойные строки с разделителями, без карточек-шума. */
+.song-list { gap: 0; }
+.song-list > li + li { border-top: 1px solid var(--line); }
+.song-row { padding: 13px 8px; border-radius: 12px; min-height: 60px; }
+.song-row .title { font-size: 17px; letter-spacing: -.01em; }
+.key-btn { border: 0; background: transparent; padding: 6px 2px; min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+.key-btn .key-badge { font-size: 13.5px; padding: 5px 10px; border-radius: 9px; }
+.key-btn.has-item .key-badge { outline: 1px solid rgba(242, 178, 92, .55); }
+.add-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px;
+  min-height: 52px; padding: 12px; border-radius: 14px; text-align: left;
+  border: 1px dashed var(--line-strong); background: transparent; color: var(--text-2);
+  font-size: 15px; font-weight: 650;
+}
+.add-row svg { width: 20px; height: 20px; color: var(--accent); }
+
+/* Список служения: одно главное действие. */
+.set-summary { flex-direction: column; align-items: flex-start; gap: 2px; padding: 2px 4px 10px; }
+.set-summary b { font-size: 20px; letter-spacing: -.01em; }
+.set-hint { font-size: 12.5px !important; }
+.set-actions { display: flex; flex-wrap: nowrap; gap: 8px; align-items: stretch; padding: 0 4px 12px; }
+.set-actions .set-start { flex: 1; min-height: 52px; font-size: 16px; border-radius: 15px; }
+.set-actions .btn { min-height: 52px; border-radius: 15px; }
+.set-actions .iconbtn { width: 44px; height: 52px; flex: none; border-radius: 15px; background: var(--bg-3); border: 1px solid var(--line); }
+.set-editbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 4px 10px; padding: 8px 8px 8px 14px; border-radius: 14px;
+  background: var(--accent-soft); border: 1px solid rgba(242, 178, 92, .4);
+  font-weight: 700; color: var(--accent);
+}
+
+/* Вкладки: активная с мягкой подложкой, подписи всегда видны. */
+.tabbar { padding-top: 8px; }
+.tabbar button { min-height: 52px; border-radius: 14px; font-size: 12px; }
+.tabbar button.on { background: var(--accent-soft); }
+
+/* Переключатель да/нет: видимый трек 32px, сама кнопка — честные 44px. */
+.switch {
+  position: relative; flex: none; width: 56px; height: 44px; border-radius: 999px;
+  border: 0; background: transparent; padding: 0;
+}
+.switch::before {
+  content: ''; position: absolute; left: 2px; right: 2px; top: 6px; height: 32px;
+  border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg-4);
+  transition: background-color .18s, border-color .18s;
+}
+.switch-knob {
+  position: absolute; top: 9px; left: 5px; width: 26px; height: 26px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .18s;
+}
+.switch.on::before { background: var(--accent); border-color: transparent; }
+.switch.on .switch-knob { transform: translateX(20px); background: var(--accent-ink); }
+html[data-theme="day"] .switch.on .switch-knob { background: #fff8ee; }
+
+/* Настройки и шторки: все контролы не ниже 44. */
+.seg button, .set-card .sc-ctl .seg button { min-height: 44px; min-width: 44px; }
+.set-card .sc-ctl .pill-group .pill { height: 44px; min-width: 44px; }
+.pill.val { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; pointer-events: none; font-variant-numeric: tabular-nums; font-weight: 700; }
+#dialog { border-radius: var(--radius-l) var(--radius-l) 0 0; }
+#dialog h2 { font-size: 20px; letter-spacing: -.01em; touch-action: none; }
+#dialog .grip { width: 44px; height: 5px; touch-action: none; }
+.menu-card, .set-rows { border-radius: var(--radius); }
+.prof-opt { min-height: 56px; }
+
+/* Песня: два ряда инструментов, сегмент на всю ширину. */
+.song-tools { flex-direction: column; align-items: stretch; gap: 8px; padding: 4px 12px 8px; }
+.mode-seg { display: flex; border-radius: 14px; }
+.mode-seg button { flex: 1; height: 44px; font-size: 14.5px; border-radius: 11px; }
+.tool-row { display: flex; align-items: center; gap: 6px; }
+.tool-spacer { flex: 1; }
+.tool-row .pill { height: 44px; }
+.tool-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--bg-3); border: 1px solid var(--line); }
+.stage-btn { padding: 0 16px; font-size: 15px; }
+.song-top .t { font-size: 17.5px; letter-spacing: -.01em; }
+
+/* Добавление песни: шаг одной строкой, способы — рядом. */
+.step-lead { margin: 0 2px 12px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.step-lead b { color: var(--accent); }
+.add-ways { display: flex; gap: 8px; margin-bottom: 6px; }
+.add-ways .btn { flex: 1; min-height: 50px; }
+.recog-chip { min-height: 32px; }
+
+/* Сцена: тише шапка, чипы не спорят с текстом, выход и инструменты крупно. */
+#stage .stage-bar { padding-bottom: 6px; }
+#stage .stage-exit, #stage .stage-tools-btn {
+  width: 48px; height: 48px; border-radius: 14px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+}
+#stage .stage-loop-mark {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  color: #ffd28a; font-size: 13px; font-weight: 750;
+  background: rgba(242,178,92,.14); border: 1px solid rgba(242,178,92,.4);
+  padding: 6px 10px; border-radius: 999px;
+}
+#stage .stage-loop-mark svg { width: 15px; height: 15px; }
+#stage .stage-chip { min-height: 44px; background: rgba(255,255,255,.04); color: #aeb9ca; font-weight: 650; }
+#stage .stage-chip.on { background: #f2b25c; color: #1c1408; font-weight: 800; }
+#stage .stage-nav { width: 60px; height: 56px; border-radius: 16px; }
+#stage .stage-next-label { font-size: 17px; }
+
+/* Первый запуск: роли сеткой 2×3, чтобы шаги и «Пропустить» видны сразу. */
+.onboard-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.onboard-roles .prof-opt { align-items: flex-start; min-height: 76px; }
+.onboard-roles .po-mark { display: none; }
+.onboard-steps { margin: 0 0 6px; padding-left: 22px; color: var(--text-2); line-height: 1.45; font-size: 14.5px; }
+.onboard-steps li { margin: 4px 0; }
+.onboard-steps b { color: var(--text); }
+
+/* Пустые состояния: одно действие, ничего лишнего. */
+.empty .btn { min-height: 50px; padding: 12px 20px; }
+
+/* Зоны листания сцены — только область текста, не шапка/чипы/подвал. */
+#stage .zone { top: calc(118px + var(--safe-t)); bottom: calc(92px + var(--safe-b)); }
+.song-row { width: 100%; }
+.set-actions .set-start { white-space: nowrap; font-size: 15.5px; padding-left: 10px; padding-right: 10px; }
+
+.set-actions { gap: 6px; }
+.set-actions .btn:not(.set-start) { padding-left: 10px; padding-right: 10px; white-space: nowrap; font-size: 15px; }
+.set-actions .set-start { min-width: 0; }
+
+/* Барабаны: длинное название секции не обрезается краем экрана. */
+#stage .stage-step-title { font-size: clamp(30px, 11.5vw, 64px); overflow-wrap: break-word; }
+
+/* Точка «есть новое»: в строке меню и на кнопке меню главного экрана. */
+.mi-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin-left: auto; }
+.mi-dot + .mi-chev { margin-left: 8px; }
+.menu-btn { position: relative; }
+.menu-btn.has-new::after {
+  content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg); pointer-events: none;
+}
+/* «Что нового»: список версий в окне. */
+.wn-lead { margin: -4px 0 12px; font-size: 14px; color: var(--muted); }
+.wn-row { padding: 10px 0 11px; border-top: 1px solid var(--line); }
+.wn-row:first-of-type { border-top: 0; padding-top: 2px; }
+.wn-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.wn-v { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .01em; }
+.wn-d { font-size: 12px; color: var(--muted); }
+.wn-item { font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.wn-item + .wn-item { margin-top: 4px; }
+
+/* «Как пользоваться»: короткие подсказки по экранам с поиском. */
+.guide-list { margin: 4px 0 12px; }
+.guide-sec { padding: 10px 0 11px; border-top: 1px solid var(--line); }
+.guide-sec:first-child { border-top: 0; padding-top: 2px; }
+.guide-t { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+.guide-p { font-size: 14.5px; line-height: 1.5; color: var(--text-2); margin: 0 0 4px; }
+.guide-p:last-child { margin-bottom: 0; }
+
+/* «Аппликатуры аккордов»: карточка на аккорд с мини-клавиатурой пианино. */
+.piano-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+.piano-card {
+  background: var(--bg-3); border: 1px solid var(--line); border-radius: 14px;
+  padding: 10px 10px 9px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
+}
+.pc-name { font-size: 17px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+.pc-notes { font-size: 12.5px; line-height: 1.35; color: var(--text-2); text-align: center; }
+.piano { width: 100%; max-width: 150px; height: auto; display: block; }
+.piano .pk { fill: #e9edf3; stroke: rgba(20, 26, 36, .35); stroke-width: 1; }
+.piano .pk.bk { fill: #1a2029; stroke: #0e1218; }
+.piano .pk.on { fill: var(--accent); stroke: rgba(120, 70, 10, .55); }
+.piano .pk.bk.on { fill: var(--accent-2); stroke: rgba(120, 70, 10, .55); }
+.piano .pk.on.bass { stroke: var(--chord); stroke-width: 2; }
+
+/* Избранное: тихая звёздочка перед названием в списке. */
+.fav-star { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: var(--accent); }
+.fav-star svg { width: 15px; height: 15px; }
+.fav-star svg path { fill: currentColor; }
+
+/* Связывание версий: список песен с прокруткой внутри шторки. */
+.link-list { max-height: 46vh; overflow-y: auto; margin: 0 0 12px; }
+
+/* гитарные аппликатуры: гриф, лады, точки и метки струн */
+.guitar { width: 100%; max-width: 150px; height: auto; display: block; margin: 0 auto; }
+.guitar .gt-nut { stroke: var(--text); }
+.guitar .gt-fret { stroke: var(--line-strong, var(--line)); }
+.guitar .gt-str { stroke: var(--muted); }
+.guitar .gt-dot { fill: var(--accent); }
+.guitar .gt-mark { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.guitar .gt-base { fill: var(--muted); font-size: 10px; }
+.pc-noshape { font-size: 12.5px; line-height: 1.35; color: var(--muted); text-align: center; padding: 14px 6px; }
+.shape-seg { display: inline-flex; margin: 0 0 8px; }
+.shape-hint { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+
+.set-date-row { display: flex; padding: 0 4px 10px; }
+.set-date { max-width: 100%; min-height: 44px; }
+.set-date span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

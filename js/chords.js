@@ -113,6 +113,18 @@
     return degree(g.root) + suffix + (g.bass ? '/' + degree(g.bass) : '');
   }
 
+  // Простой вид для начинающих: Am7→Am, Gsus4→G, D/F#→D, Cmaj7→C, E7→E.
+  // Минор/дим/ауг сохраняем — они меняют характер; надстройки и бас убираем.
+  function simplify(token) {
+    const g = parse(token);
+    if (!g) return token;
+    let suf = '';
+    if (/^(dim|°|o)/.test(g.suffix)) suf = 'dim';
+    else if (/^(aug|\+)/.test(g.suffix)) suf = 'aug';
+    else if (/^m(?!aj)/.test(g.suffix)) suf = 'm';
+    return g.root + suf;
+  }
+
   // Первая тональность по первому аккорду строк.
   function inferKeyFromTokens(tokens) {
     for (const token of tokens) {
@@ -146,6 +158,6 @@
     SHARP, FLAT, NOTES, FLAT_KEYS, MAJOR_KEYS, MINOR_KEYS,
     parse, isChord, normalizeChord, normalizeKey, pitch, isMinor,
     shift, shiftNote, capoKey, degreeChord, inferKeyFromTokens, keyChoices,
-    transposeChordLine, normAccidentals
+    transposeChordLine, normAccidentals, simplify
   };
 })(typeof window !== 'undefined' ? window : globalThis);
