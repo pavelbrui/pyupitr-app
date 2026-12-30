@@ -586,6 +586,7 @@
         const dn = dir.name, dv = dir.value;
         if (dn === 'title' || dn === 't') { if (!title && dv) { title = dv; stats.titleSource = 'directive'; } stats.metaLines++; continue; }
         if (dn === 'subtitle' || dn === 'st' || dn === 'artist' || dn === 'author' || dn === 'composer') { if (!author && dv) author = dv; stats.metaLines++; continue; }
+        if (dn === 'ccli') { if (dv && !meta.ccli) meta.ccli = dv.replace(/\s+/g, '').slice(0, 40); stats.metaLines++; continue; }
         if (dn === 'key') { const k = Chords.normalizeKey(dv, optNotation); if (k && !meta.key) meta.key = k; stats.metaLines++; continue; }
         if (dn === 'capo') { const n = parseInt(dv, 10); if (n >= 0 && n <= 12) { if (meta.capo === undefined) meta.capo = String(n); stats.metaLines++; continue; } }
         if (dn === 'tempo' || dn === 'bpm') { const n = parseInt(dv, 10); if (n >= 30 && n <= 260) { if (meta.tempo === undefined) meta.tempo = String(n); stats.metaLines++; continue; } }

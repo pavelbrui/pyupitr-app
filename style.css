@@ -725,7 +725,7 @@ html[data-theme="day"] .seg button.on { background: var(--bg-2); box-shadow: 0 1
 .pp-info { margin: 0 0 4px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .pp-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .pp-opt .seg { flex: none; }
-.pp-opt .seg button { min-height: 38px; padding: 6px 14px; }
+.pp-opt .seg button { min-height: 44px; padding: 6px 14px; }
 .pp-opt-t { font-size: 14.5px; font-weight: 600; }
 .pp-opt-s { font-size: 12.5px; line-height: 1.4; color: var(--muted); margin-top: 2px; }
 .pp-help { margin: 4px 0 0; padding-left: 20px; font-size: 14.5px; line-height: 1.55; color: var(--text-2); }
@@ -735,7 +735,13 @@ html[data-theme="day"] .seg button.on { background: var(--bg-2); box-shadow: 0 1
 .pp-arr-row { padding: 4px 0 6px; }
 .pp-arr-song { font-size: 14.5px; font-weight: 600; margin-bottom: 4px; }
 .pp-arr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.pp-arr-chips .pp-arr-chip { height: 38px; padding: 0 12px; font-size: 13.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-arr-chips .pp-arr-chip { min-height: 44px; padding: 0 12px; font-size: 13.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 300px; overflow-y: auto; margin: 0 0 12px; padding: 2px; }
+.pp-slide { background: #05070a; color: #f4f6fa; border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px; text-align: center; font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; justify-content: center; min-height: 92px; }
+html[data-theme="day"] .pp-slide { background: #10141c; }
+.report-seg { display: flex; margin: 0 0 12px; }
+.report-seg button { flex: 1; min-height: 44px; }
+.report-miss { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
 .set-actions { flex-wrap: wrap; row-gap: 8px; }
 .set-actions-r { display: flex; flex-wrap: wrap; row-gap: 8px; justify-content: flex-end; gap: 6px; margin-left: auto; min-width: 0; }
 .set-actions .btn.sm { padding: 6px 8px; }

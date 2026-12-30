@@ -1219,6 +1219,7 @@
   // Точка на кнопке меню горит, пока владелец не открыл этот список в текущей версии
   // (settings.whatsNewSeen хранит последнюю просмотренную версию).
   const WHATS_NEW = [
+    { v: '1.3.1', d: '30 декабря', items: ['Слайды для ProPresenter теперь настоящим файлом .pro6 с превью слайдов (группы Verse/Chorus, порядок аранжировки); запасной .txt остался рядом. Отчёт «что играли» для CCLI: меню ⋯ → «Отчётность» — CSV за месяц, 3 месяца, год или всё время, подробно и сводкой по песням; учитываются отметки «Играли» и списки служения с датой. Номер CCLI песни вписывается при редактировании песни, под автором.'] },
     { v: '1.3.0', d: '30 декабря', items: ['Аккаунт и команда: меню ⋯ → «Аккаунт и команда» — вход через Google и общая библиотека песен и списков служения для команды. Песни загружаются в команду одной кнопкой; роли «Владелец», «Музыкант» и «Медиаслужба» (только просмотр) решают, кому что можно. Участников приглашают ссылкой или коротким кодом. Без входа приложение работает как раньше.'] },
     { v: '1.2.36', d: '29 декабря', items: ['Надёжнее на iPhone: аудиофайлы песни теперь сохраняются в хранилище в формате, который понимают все версии Safari (на старых iOS файл мог не сохраниться); поля ввода больше не увеличивают страницу при нажатии; в приложении с экрана «Домой» учтены вырез экрана и нижняя полоска.'] },
     { v: '1.2.35', d: '28 декабря', items: ['Заметка к служению: на вкладке «Служение» под таймером появилась кнопка «Заметка к служению» — короткая подсказка для команды (до 300 знаков); она видна на экране списка и печатается на листе печати под датой.'] },
@@ -1281,12 +1282,15 @@
       menuRow('info', 'Что нового', 'Версия ' + WHATS_NEW[0].v + ' — что добавили', openWhatsNew, { dot: !whatsNewSeen() }),
       menuRow('info', 'Как добавить песню с HolyChords', 'Скопировать текст и вставить', openHelp)
     ];
-    help.push(menuRow('info', 'О приложении', 'Версия 1.3.0', () => openDialog('О приложении', [
+    help.push(menuRow('info', 'О приложении', 'Версия 1.3.1', () => openDialog('О приложении', [
       h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Пюпитр — простой песенник для церковной группы прославления: слова крупно, аккорды над словами, транспонирование, капо, списки на служение и режим сцены.'),
       h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Аккорды записываются в русской нотации: H — си, B — си-бемоль (Bb). Английская нотация (B — си) включается в настройках, пункт «Буква B», или при вставке текста.'),
-      h('p', { style: { color: 'var(--muted)', fontSize: '14px', margin: 0 } }, 'Версия 1.3.0 · работает офлайн, данные хранятся только на этом устройстве.')
+      h('p', { style: { color: 'var(--muted)', fontSize: '14px', margin: 0 } }, 'Версия 1.3.1 · работает офлайн, данные хранятся только на этом устройстве.')
     ])));
-    openDialog('Меню', [menuGroup(null, first), menuGroup('Библиотека', lib), menuGroup('Помощь', help)]);
+    const report = [
+      menuRow('history', 'Отчёт: что играли', 'CSV для CCLI и учёта — по отметкам и спискам с датой', openPlayedReport, { chev: false })
+    ];
+    openDialog('Меню', [menuGroup(null, first), menuGroup('Библиотека', lib), menuGroup('Отчётность', report), menuGroup('Помощь', help)]);
   }
 
   // «Как пользоваться»: база коротких подсказок по экранам приложения с поиском.
@@ -1302,7 +1306,7 @@
     ] },
     { t: 'Списки служения', b: [
       'Вкладка «Служение»: соберите список песен на службу, меняйте порядок и открывайте песни по очереди.',
-      '«Слайды» — выгрузка для ProPresenter, «Поделиться» — ссылка на список, «Открыть» — перейти к песням по порядку.'
+      '«Слайды» — презентация .pro6 для ProPresenter с превью (рядом запасной .txt), «Поделиться» — ссылка на список, «Открыть» — перейти к песням по порядку.'
     ] },
     { t: 'Листание и педаль', b: [
       'На экране песни листайте свайпом влево/вправо или стрелками ← →, PageUp / PageDown.',
@@ -1323,6 +1327,10 @@
     { t: 'Партии инструментов', b: [
       'Меню песни ⋯ → «Партии инструментов»: свой текст для гитары, клавиш, баса, ударных или вокала.',
       'Переключение — чипсы под панелью песни: «Песня» или «Партия: …».'
+    ] },
+    { t: 'Отчёт для CCLI', b: [
+      'Меню ⋯ → «Отчётность» → «Отчёт: что играли»: файл CSV за месяц, 3 месяца, год или всё время — подробно по датам или сводкой, сколько раз играли каждую песню.',
+      'В отчёт попадают отметки «Играли на служении» и списки служения с датой (прошедшей или сегодняшней). Номер CCLI впишите при редактировании песни, под автором, — он попадёт в отчёт и в файл .pro6.'
     ] },
     { t: 'Свои данные', b: [
       'Все песни и настройки хранятся только на этом устройстве, приложение работает офлайн.',
@@ -3386,7 +3394,7 @@
       menuRow('music', 'Аппликатуры аккордов', 'Клавиши пианино для каждого аккорда', () => openChordShapes(song))
     ];
     const files = [
-      menuRow('download', 'Слайды для ProPresenter', 'Шаг структуры = слайд · .txt', () => openPPExportDialog(song, null)),
+      menuRow('download', 'Слайды для ProPresenter', 'Презентация .pro6 с превью · запасной .txt', () => openPPExportDialog(song, null)),
       menuRow('printer', 'Печать с аккордами', '', () => printSong(song, true), { chev: false }),
       menuRow('printer', 'Печать без аккордов', '', () => printSong(song, false), { chev: false }),
       menuRow('printer', 'Печать партии', (song.parts || []).length ? (song.parts || []).map(p => p.instrument).join(', ').slice(0, 48) : 'партий пока нет', () => openPrintPartDialog(song.id)),
@@ -3483,6 +3491,7 @@
     const keyNow = Chords.normalizeKey(song.currentKey) || Chords.normalizeKey(song.key) || '';
     if (song.title) out.push('{title: ' + song.title + '}');
     if (song.author) out.push('{artist: ' + song.author + '}');
+    if (song.ccli) out.push('{ccli: ' + song.ccli + '}');
     if (keyNow) out.push('{key: ' + keyNow + '}');
     if (Number(song.capo) > 0) out.push('{capo: ' + Number(song.capo) + '}');
     if (Number(song.tempo) > 0) out.push('{tempo: ' + Number(song.tempo) + '}');
@@ -3995,11 +4004,56 @@
     }
     return blocks.length ? blocks.join('\n\n') + '\n' : '';
   }
+
+  // Группы слайдов в порядке исполнения — для .pro6 (Verse/Chorus/Bridge, повторы отдельными группами).
+  function ppSlideGroups(song, arr, opts) {
+    opts = opts || {};
+    const secs = songSections(song);
+    const groups = [];
+    for (const step of (arr && arr.steps) || []) {
+      const res = resolveStep(secs, step);
+      if (!res) continue;
+      const lines = (res.sec.blocks || []).filter(b => b.type === 'pair' || b.type === 'lyric').map(b => String(b.text || '').trim()).filter(Boolean);
+      if (!lines.length) continue;
+      const head = opts.cues ? ppCueHead(song, secs, step, res, lines) : '';
+      const slides = [];
+      for (let i = 0; i < lines.length; i += PP_LINES_PER_SLIDE) {
+        const chunk = lines.slice(i, i + PP_LINES_PER_SLIDE);
+        slides.push((head && i === 0 ? [head].concat(chunk) : chunk).join('\n'));
+      }
+      const rep = Math.max(1, Math.min(8, step.rep || 1));
+      for (let r = 0; r < rep; r++) groups.push({ name: secTitle(res.sec, res.i), slides: slides.slice() });
+    }
+    return groups;
+  }
+  function ppPro6(song, set, opts) {
+    if (!window.Pro6) return '';
+    if (!set) {
+      const groups = ppSlideGroups(song, opts.arr || ppArrFor(song, opts.arrs), opts);
+      if (!groups.length) return '';
+      if (opts.title) groups.unshift({ name: 'Title', slides: [song.title] });
+      return Pro6.buildPresentation({ title: song.title, author: song.author, ccliNumber: song.ccli || '', groups: groups });
+    }
+    const groups = [];
+    const seen = new Set();
+    for (const id of set.songIds || []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const sg = Store.getSong(id);
+      if (!sg) continue;
+      const sgGroups = ppSlideGroups(sg, ppArrFor(sg, opts.arrs), opts);
+      if (!sgGroups.length) continue;
+      if (opts.title) groups.push({ name: 'Title', slides: [sg.title] });
+      for (const g of sgGroups) groups.push(g);
+    }
+    if (!groups.length) return '';
+    return Pro6.buildPresentation({ title: set.name, author: '', groups: groups });
+  }
   function openPPHelp() {
     openDialog('Как импортировать в ProPresenter', [
       h('ol', { class: 'pp-help' },
-        h('li', null, 'В ProPresenter 7: File → Import → Text… (или перетащите .txt в окно презентаций).'),
-        h('li', null, 'Пустая строка в файле = новый слайд. Имя файла станет названием презентации — поэтому файл называется как список или песня.'),
+        h('li', null, 'Основной файл — .pro6: в ProPresenter File → Import, выберите файл (или перетащите в библиотеку). Группы Verse/Chorus/Bridge и порядок аранжировки уже внутри, название, автор и номер CCLI песни — тоже.'),
+        h('li', null, 'Если .pro6 импортировался пустым — скачайте запасной .txt: File → Import → Text…, пустая строка = новый слайд. И напишите, какая у вас версия ProPresenter: генератор .pro6 подправим под неё.'),
         h('li', null, 'В файле только слова, без аккордов и пометок. Аккорды и структура с подсказками — отдельно: ⋯ песни → «Скачать .txt с аккордами» и «Обзор структуры» → «Скачать .txt».'),
         h('li', null, 'Общий файл служения: песни идут по порядку списка, каждая начинается титульным слайдом. Если у песни несколько аранжировок, в окне экспорта выберите нужную (по умолчанию основная). Шаг с повтором ×N даёт N одинаковых слайдов, а одинаковые слайды подряд из соседних шагов и пустые слайды в файл не попадают.'),
         h('li', null, 'Шрифт, фон и размер текста задаются темой в ProPresenter; слайды придут без оформления.')
@@ -4039,13 +4093,17 @@
     const songs = set ? (set.songIds || []).map(id => Store.getSong(id)) : [song];
     const rebuild = () => {
       const text = set ? ppSetText(set, st) : ppSongText(song, { cues: st.cues, title: st.title, arr: ppArrFor(song, st.arrs) });
-      const n = text.split('\n\n').filter(x => x.trim()).length;
+      const slides = text.split('\n\n').filter(x => x.trim());
+      const n = slides.length;
       const segOpt = (val, onPick) => h('div', { class: 'seg' },
         h('button', { type: 'button', class: !val ? 'on' : '', onclick: () => onPick(false) }, 'Выкл'),
         h('button', { type: 'button', class: val ? 'on' : '', onclick: () => onPick(true) }, 'Вкл'));
       const arrBlock = ppArrBlock(songs, st, rebuild);
-      openDialog('Слайды для ProPresenter', [
-        h('p', { class: 'pp-info' }, (set ? 'Список «' + set.name + '»: ' : '') + (n ? n + ' ' + plural(n, 'слайд', 'слайда', 'слайдов') : 'пока нет слов') + '. Пустая строка между слайдами — в ProPresenter это новый слайд. В файле только слова, без аккордов.'),
+      openDialog('Презентация для ProPresenter', [
+        h('p', { class: 'pp-info' }, (set ? 'Список «' + set.name + '»: ' : '') + (n ? n + ' ' + plural(n, 'слайд', 'слайда', 'слайдов') : 'пока нет слов') + '. Только слова, без аккордов. Скачайте .pro6 и импортируйте в ProPresenter: File → Import.'),
+        n ? h('div', { class: 'pp-preview', 'aria-label': 'Превью слайдов' },
+          slides.slice(0, 24).map(slide =>
+            h('div', { class: 'pp-slide' }, slide.split('\n').map(line => h('div', null, line))))) : null,
         arrBlock,
         h('div', { class: 'pp-opt' }, h('div', null,
             h('div', { class: 'pp-opt-t' }, 'Подсказки в шапке слайда'),
@@ -4057,14 +4115,64 @@
           segOpt(st.title, v => { st.title = v; rebuild(); })),
         h('div', { class: 'dialog-row' },
           h('button', { class: 'btn primary', onclick: () => {
+            const xml = ppPro6(song, set, st);
+            if (!xml) { toast('Нет слов для слайдов'); return; }
+            download(set ? safeName(set.name) + '.pro6' : safeName(song.title) + '.pro6', xml, 'application/xml;charset=utf-8');
+            toast('Презентация .pro6 сохранена — импортируйте в ProPresenter');
+          } }, icon('download'), 'Скачать .pro6'),
+          h('button', { class: 'btn', onclick: () => {
             if (!text.trim()) { toast('Нет слов для слайдов'); return; }
             download(set ? safeName(set.name) + '.txt' : safeName(song.title) + '.txt', text);
-            toast('Файл слайдов сохранён');
-          } }, icon('download'), 'Скачать .txt')
+            toast('Запасной .txt сохранён');
+          } }, 'Запасной .txt')
         ),
         h('div', { class: 'dialog-row' },
           h('button', { class: 'btn ghost', onclick: openPPHelp }, icon('info'), 'Как импортировать')
         )
+      ]);
+    };
+    rebuild();
+  }
+
+  // ============================================================ отчёт «что играли» (CCLI)
+  // Логика — js/report.js (CcliReport): отметки «Играли» + списки служения с датой,
+  // без дублей и без будущих списков. Здесь только диалог: период, счётчики, два CSV.
+  function openPlayedReport() {
+    const periods = [[30, 'Месяц'], [90, '3 месяца'], [365, 'Год'], [0, 'Всё время']];
+    const st = { days: 90 };
+    const rebuild = () => {
+      const data = Store.get();
+      const rows = window.CcliReport ? CcliReport.buildRows(data.songs, data.sets, { days: st.days, today: todayStr() }) : [];
+      const summary = window.CcliReport ? CcliReport.summarize(rows) : [];
+      const missing = summary.filter(x => !x.ccli).length;
+      const seg = h('div', { class: 'seg report-seg', role: 'group', 'aria-label': 'Период отчёта' },
+        periods.map(([days, label]) => h('button', {
+          type: 'button', class: st.days === days ? 'on' : '', 'aria-pressed': String(st.days === days),
+          onclick: () => { if (st.days !== days) { st.days = days; rebuild(); } }
+        }, label)));
+      openDialog('Отчёт: что играли', [
+        h('p', { class: 'pp-info' }, 'Для CCLI и учёта: дата, служение, песня, автор и номер CCLI одним файлом CSV (открывается в Excel). Считаются отметки «Играли на служении» и списки служения с датой — будущие списки не попадают.'),
+        seg,
+        h('p', { class: 'pp-info' }, rows.length
+          ? rows.length + ' ' + plural(rows.length, 'исполнение', 'исполнения', 'исполнений') + ' · ' +
+            summary.length + ' ' + plural(summary.length, 'песня', 'песни', 'песен') +
+            (rows.length ? ' · с ' + fmtLong(rows[0].date) + ' по ' + fmtLong(rows[rows.length - 1].date) : '')
+          : 'За этот срок исполнений нет. Отметьте песню «Играли на служении» или поставьте дату списку служения.'),
+        missing ? h('p', { class: 'report-miss' }, 'Без номера CCLI: ' + missing + ' ' + plural(missing, 'песня', 'песни', 'песен') + ' — номер вписывается при редактировании песни, под автором. В отчёте эти строки будут с пустым CCLI.') : null,
+        h('div', { class: 'dialog-row' },
+          h('button', { class: 'btn primary', onclick: () => {
+            if (!rows.length) { toast('Нет исполнений за этот срок'); return; }
+            download('pyupitr-igralli-' + todayStr() + '.csv', CcliReport.toCsv(rows), 'text/csv;charset=utf-8');
+            toast('Отчёт сохранён');
+          } }, icon('download'), 'Подробно CSV'),
+          h('button', { class: 'btn', onclick: () => {
+            if (!summary.length) { toast('Нет исполнений за этот срок'); return; }
+            download('pyupitr-igralli-svodka-' + todayStr() + '.csv', CcliReport.summaryToCsv(summary), 'text/csv;charset=utf-8');
+            toast('Сводка сохранена');
+          } }, 'Сводка CSV')
+        ),
+        h('p', { class: 'report-miss' }, '«Подробно» — каждое исполнение отдельной строкой. «Сводка» — по песням: сколько раз играли, первая и последняя дата.'),
+        h('div', { class: 'dialog-row' }, h('button', { class: 'btn ghost', onclick: closeDialog }, 'Готово'))
       ]);
     };
     rebuild();
@@ -4383,7 +4491,7 @@
     ui.layer = {
       type: 'edit', step: 'paste', songId: songId,
       text: song.body,
-      meta: { title: song.title, author: song.author, key: song.key, capo: song.capo, tempo: song.tempo, strum: song.strum || '', tags: (song.tags || []).slice() }
+      meta: { title: song.title, author: song.author, ccli: song.ccli || '', key: song.key, capo: song.capo, tempo: song.tempo, strum: song.strum || '', tags: (song.tags || []).slice() }
     };
     renderLayer();
   }
@@ -4910,6 +5018,7 @@
     layer.meta = {
       title: meta.title || prev.title || '',
       author: meta.author || prev.author || '',
+      ccli: meta.meta.ccli || prev.ccli || '',
       key: key || prev.key || '',
       capo: meta.meta.capo ? Math.min(12, Math.max(0, parseInt(meta.meta.capo, 10) || 0)) : (prev.capo || 0),
       tempo: meta.meta.tempo ? (parseInt(meta.meta.tempo, 10) || prev.tempo || 0) : (prev.tempo || 0),
@@ -4934,6 +5043,8 @@
     titleInput.addEventListener('input', () => { meta.title = titleInput.value; });
     const authorInput = h('input', { type: 'text', value: meta.author, placeholder: 'Автор / исполнитель', maxlength: 90 });
     authorInput.addEventListener('input', () => { meta.author = authorInput.value; });
+    const ccliInput = h('input', { type: 'text', value: meta.ccli || '', placeholder: 'Например, 1234567', maxlength: 40, inputmode: 'numeric', autocomplete: 'off' });
+    ccliInput.addEventListener('input', () => { meta.ccli = ccliInput.value; });
 
     const keySel = h('select', { 'aria-label': 'Тональность' });
     keySel.append(h('option', { value: '' }, 'не указана'));
@@ -4999,6 +5110,8 @@
       h('div', { class: 'note' }, h('b', null, 'Распознано: '), recog.join(' · ') + '.' + (cleaned.length ? ' ' + cleaned.join(' · ').replace(/^./, c => c.toUpperCase()) + '.' : '')),
       h('label', { class: 'field' }, h('span', null, 'Название'), titleInput),
       h('label', { class: 'field' }, h('span', null, 'Автор / исполнитель'), authorInput),
+      h('label', { class: 'field' }, h('span', null, 'Номер CCLI (необязательно)'), ccliInput,
+        h('div', { class: 'help' }, 'Для отчёта «что играли» (меню ⋯ → «Отчётность») и файла .pro6. Если номера нет — оставьте пустым')),
       h('div', { class: 'field-row' },
         h('label', { class: 'field' }, h('span', null, 'Тональность'), keySel),
         h('label', { class: 'field' }, h('span', null, 'Каподастр'), capoSel),
@@ -5031,7 +5144,7 @@
     const tags = Store.normalizeTags(meta.tags || []);
     const rawText = String(layer.text || '');
     const data = {
-      title: title, author: String(meta.author || '').trim(), key: key, currentKey: key,
+      title: title, author: String(meta.author || '').trim(), ccli: String(meta.ccli || '').replace(/\s+/g, '').trim(), key: key, currentKey: key,
       capo: Number(meta.capo) || 0, tempo: Number(meta.tempo) || 0, strum: String(meta.strum || '').trim(), tags: tags, body: body,
       raw: rawText, rawNotation: layer.notation === 'en' ? 'en' : 'ru', parserVersion: Parser.VERSION,
       source: meta.url || ''
