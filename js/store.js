@@ -194,6 +194,8 @@
       id: s.id || uid(),
       title: String(s.title || 'Без названия').trim() || 'Без названия',
       author: String(s.author || '').trim(),
+      // Номер CCLI (необязательный): для отчёта «что играли» и атрибута .pro6.
+      ccli: String(s.ccli || '').replace(/\s+/g, '').trim().slice(0, 40),
       key: s.key || '',
       currentKey: s.currentKey || s.key || '',
       capo: Number(s.capo) || 0,

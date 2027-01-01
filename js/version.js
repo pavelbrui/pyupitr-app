@@ -4,5 +4,5 @@
    app.js показывает её в «О приложении», тесты и tools/preflight.js сверяют согласованность. */
 (function (global) {
   'use strict';
-  global.APP_VERSION = '1.3.6';
+  global.APP_VERSION = '1.3.7';
 })(typeof self !== 'undefined' ? self : this);

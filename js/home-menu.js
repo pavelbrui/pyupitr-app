@@ -9,18 +9,21 @@
   let $, h, icon, clear, toast, download, openDialog, closeDialog;
   let APP_VERSION, S, Store, ui, renderHome, openSettings;
   let menuRow, menuGroup, accountMenuSub, openAccount, addDemoSongsFromMenu, importSongFileFromMenu;
+  let plural, todayStr, fmtLong;
   function bind(d) {
     $ = d.$; h = d.h; icon = d.icon; clear = d.clear; toast = d.toast; download = d.download;
     openDialog = d.openDialog; closeDialog = d.closeDialog;
     APP_VERSION = d.APP_VERSION; S = d.S; Store = d.Store; ui = d.ui; renderHome = d.renderHome; openSettings = d.openSettings;
     menuRow = d.menuRow; menuGroup = d.menuGroup; accountMenuSub = d.accountMenuSub; openAccount = d.openAccount;
     addDemoSongsFromMenu = d.addDemoSongsFromMenu; importSongFileFromMenu = d.importSongFileFromMenu;
+    plural = d.plural; todayStr = d.todayStr; fmtLong = d.fmtLong;
   }
 
   // «Что нового»: короткий список того, что добавили в последних версиях (новые сверху).
   // Точка на кнопке меню горит, пока владелец не открыл этот список в текущей версии
   // (settings.whatsNewSeen хранит последнюю просмотренную версию).
   const WHATS_NEW = [
+    { v: '1.3.7', d: '1 января', items: ['Слайды для ProPresenter теперь настоящим файлом .pro6 с превью слайдов (группы Verse/Chorus, порядок аранжировки); запасной .txt остался рядом. Отчёт «что играли» для CCLI: меню ⋯ → «Отчётность» — CSV за месяц, 3 месяца, год или всё время, подробно и сводкой по песням; учитываются отметки «Играли» и списки служения с датой. Номер CCLI песни вписывается при редактировании песни, под автором.'] },
     { v: '1.3.6', d: '31 декабря', items: ['Обновлённый вид всего приложения: тёплые глубокие цвета и бумага в светлой теме, выразительный шрифт в названии, аккуратные скруглённые кнопки и мягкие тени, плавные появления экранов и отклик на нажатие. Экраны, кнопки и порядок работы остались прежними.'] },
     { v: '1.3.5', d: '30 декабря', items: ['Спокойный экран «Служение»: вместо ряда кнопок — одна большая кнопка «Открыть», остальные действия (поделиться, слайды, печать, дата, заметка, таймер) собраны в меню ⋯ справа от названия списка. Дата и заметка показываются, только если заданы, «Добавить песни» — строкой в конце списка, а таймер — маленькой плашкой, пока он идёт.'] },
     { v: '1.3.4', d: '30 декабря', items: ['Внутренняя чистка после перестройки: самые большие файлы приложения разделены на части, а служебная имитация облака для проверок больше не скачивается и не хранится в кэше. Для вас всё как прежде: песни, списки и настройки на месте.'] },
@@ -83,6 +86,9 @@
       menuRow('upload', 'Импорт песни из файла (.cho, .txt)', 'ChordPro или обычный текст', importSongFileFromMenu, { chev: false }),
       menuRow('music', 'Добавить примеры песен', 'Три песни-образца: аккорды, каподастр, табы', addDemoSongsFromMenu, { chev: false })
     ];
+    const reporting = [
+      menuRow('download', 'Отчёт: что играли', 'CSV для CCLI: исполнения и сводка по песням', openPlayedReport)
+    ];
     const help = [
       menuRow('info', 'Как пользоваться', 'Короткие подсказки по всем экранам', openGuide),
       menuRow('info', 'Что нового', 'Версия ' + WHATS_NEW[0].v + ' — что добавили', openWhatsNew, { dot: !whatsNewSeen() }),
@@ -93,7 +99,51 @@
       h('p', { style: { color: 'var(--text-2)', lineHeight: 1.55, margin: '0 0 8px' } }, 'Аккорды записываются в русской нотации: H — си, B — си-бемоль (Bb). Английская нотация (B — си) включается в настройках, пункт «Буква B», или при вставке текста.'),
       h('p', { style: { color: 'var(--muted)', fontSize: '14px', margin: 0 } }, 'Версия ' + APP_VERSION + ' · работает офлайн, данные хранятся только на этом устройстве.')
     ])));
-    openDialog('Меню', [menuGroup(null, first), menuGroup('Библиотека', lib), menuGroup('Помощь', help)]);
+    openDialog('Меню', [menuGroup(null, first), menuGroup('Библиотека', lib), menuGroup('Отчётность', reporting), menuGroup('Помощь', help)]);
+  }
+
+  // ============================================================ отчёт «что играли» (CCLI)
+  // Логика — js/report.js (CcliReport): отметки «Играли» + списки служения с датой,
+  // без дублей и без будущих списков. Здесь только диалог: период, счётчики, два CSV.
+  function openPlayedReport() {
+    const periods = [[30, 'Месяц'], [90, '3 месяца'], [365, 'Год'], [0, 'Всё время']];
+    const st = { days: 90 };
+    const rebuild = () => {
+      const data = Store.get();
+      const rows = global.CcliReport ? global.CcliReport.buildRows(data.songs, data.sets, { days: st.days, today: todayStr() }) : [];
+      const summary = global.CcliReport ? global.CcliReport.summarize(rows) : [];
+      const missing = summary.filter(x => !x.ccli).length;
+      const seg = h('div', { class: 'seg report-seg', role: 'group', 'aria-label': 'Период отчёта' },
+        periods.map(([days, label]) => h('button', {
+          type: 'button', class: st.days === days ? 'on' : '', 'aria-pressed': String(st.days === days),
+          onclick: () => { if (st.days !== days) { st.days = days; rebuild(); } }
+        }, label)));
+      openDialog('Отчёт: что играли', [
+        h('p', { class: 'pp-info' }, 'Для CCLI и учёта: дата, служение, песня, автор и номер CCLI одним файлом CSV (открывается в Excel). Считаются отметки «Играли на служении» и списки служения с датой — будущие списки не попадают.'),
+        seg,
+        h('p', { class: 'pp-info' }, rows.length
+          ? rows.length + ' ' + plural(rows.length, 'исполнение', 'исполнения', 'исполнений') + ' · ' +
+            summary.length + ' ' + plural(summary.length, 'песня', 'песни', 'песен') +
+            (rows.length ? ' · с ' + fmtLong(rows[0].date) + ' по ' + fmtLong(rows[rows.length - 1].date) : '')
+          : 'За этот срок исполнений нет. Отметьте песню «Играли на служении» или поставьте дату списку служения.'),
+        missing ? h('p', { class: 'report-miss' }, 'Без номера CCLI: ' + missing + ' ' + plural(missing, 'песня', 'песни', 'песен') + ' — номер вписывается при редактировании песни, под автором. В отчёте эти строки будут с пустым CCLI.') : null,
+        h('div', { class: 'dialog-row' },
+          h('button', { class: 'btn primary', onclick: () => {
+            if (!rows.length) { toast('Нет исполнений за этот срок'); return; }
+            download('pyupitr-igralli-' + todayStr() + '.csv', global.CcliReport.toCsv(rows), 'text/csv;charset=utf-8');
+            toast('Отчёт сохранён');
+          } }, icon('download'), 'Подробно CSV'),
+          h('button', { class: 'btn', onclick: () => {
+            if (!summary.length) { toast('Нет исполнений за этот срок'); return; }
+            download('pyupitr-igralli-svodka-' + todayStr() + '.csv', global.CcliReport.summaryToCsv(summary), 'text/csv;charset=utf-8');
+            toast('Сводка сохранена');
+          } }, 'Сводка CSV')
+        ),
+        h('p', { class: 'report-miss' }, '«Подробно» — каждое исполнение отдельной строкой. «Сводка» — по песням: сколько раз играли, первая и последняя дата.'),
+        h('div', { class: 'dialog-row' }, h('button', { class: 'btn ghost', onclick: closeDialog }, 'Готово'))
+      ]);
+    };
+    rebuild();
   }
 
   // «Как пользоваться»: база коротких подсказок по экранам приложения с поиском.
@@ -109,7 +159,7 @@
     ] },
     { t: 'Списки служения', b: [
       'Вкладка «Служение»: соберите список песен на службу, меняйте порядок и открывайте песни по очереди.',
-      '«Слайды» — выгрузка для ProPresenter, «Поделиться» — ссылка на список, «Открыть» — перейти к песням по порядку.'
+      '«Слайды» — презентация .pro6 для ProPresenter с превью (рядом запасной .txt), «Поделиться» — ссылка на список, «Открыть» — перейти к песням по порядку.'
     ] },
     { t: 'Листание и педаль', b: [
       'На экране песни листайте свайпом влево/вправо или стрелками ← →, PageUp / PageDown.',
@@ -130,6 +180,9 @@
     { t: 'Партии инструментов', b: [
       'Меню песни ⋯ → «Партии инструментов»: свой текст для гитары, клавиш, баса, ударных или вокала.',
       'Переключение — чипсы под панелью песни: «Песня» или «Партия: …».'
+    ] },
+    { t: 'Отчётность и CCLI', b: [
+      'В отчёт попадают отметки «Играли на служении» и списки служения с датой (прошедшей или сегодняшней). Номер CCLI впишите при редактировании песни, под автором, — он попадёт в отчёт и в файл .pro6.'
     ] },
     { t: 'Свои данные', b: [
       'Все песни и настройки хранятся только на этом устройстве, приложение работает офлайн.',
@@ -227,7 +280,7 @@
 
   // ============================================================ наружу
   const api = { bind: bind, WHATS_NEW: WHATS_NEW, whatsNewSeen: whatsNewSeen, openWhatsNew: openWhatsNew, openHomeMenu: openHomeMenu,
-    GUIDE_SECTIONS: GUIDE_SECTIONS, openGuide: openGuide, openHelp: openHelp, exportLibrary: exportLibrary, importLibrary: importLibrary, doInstall: doInstall };
+    GUIDE_SECTIONS: GUIDE_SECTIONS, openGuide: openGuide, openPlayedReport: openPlayedReport, openHelp: openHelp, exportLibrary: exportLibrary, importLibrary: importLibrary, doInstall: doInstall };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (global) global.HomeMenu = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

@@ -66,6 +66,7 @@
     const keyNow = Chords.normalizeKey(song.currentKey) || Chords.normalizeKey(song.key) || '';
     if (song.title) out.push('{title: ' + song.title + '}');
     if (song.author) out.push('{artist: ' + song.author + '}');
+    if (song.ccli) out.push('{ccli: ' + song.ccli + '}');
     if (keyNow) out.push('{key: ' + keyNow + '}');
     if (Number(song.capo) > 0) out.push('{capo: ' + Number(song.capo) + '}');
     if (Number(song.tempo) > 0) out.push('{tempo: ' + Number(song.tempo) + '}');
@@ -221,11 +222,55 @@
     }
     return blocks.length ? blocks.join('\n\n') + '\n' : '';
   }
+  // Группы слайдов в порядке исполнения — для .pro6 (Verse/Chorus/Bridge, повторы отдельными группами).
+  function ppSlideGroups(song, arr, opts) {
+    opts = opts || {};
+    const secs = songSections(song);
+    const groups = [];
+    for (const step of (arr && arr.steps) || []) {
+      const res = resolveStep(secs, step);
+      if (!res) continue;
+      const lines = (res.sec.blocks || []).filter(b => b.type === 'pair' || b.type === 'lyric').map(b => String(b.text || '').trim()).filter(Boolean);
+      if (!lines.length) continue;
+      const head = opts.cues ? ppCueHead(song, secs, step, res, lines) : '';
+      const slides = [];
+      for (let i = 0; i < lines.length; i += PP_LINES_PER_SLIDE) {
+        const chunk = lines.slice(i, i + PP_LINES_PER_SLIDE);
+        slides.push((head && i === 0 ? [head].concat(chunk) : chunk).join('\n'));
+      }
+      const rep = Math.max(1, Math.min(8, step.rep || 1));
+      for (let r = 0; r < rep; r++) groups.push({ name: secTitle(res.sec, res.i), slides: slides.slice() });
+    }
+    return groups;
+  }
+  function ppPro6(song, set, opts) {
+    if (!global.Pro6) return '';
+    if (!set) {
+      const groups = ppSlideGroups(song, opts.arr || ppArrFor(song, opts.arrs), opts);
+      if (!groups.length) return '';
+      if (opts.title) groups.unshift({ name: 'Title', slides: [song.title] });
+      return global.Pro6.buildPresentation({ title: song.title, author: song.author, ccliNumber: song.ccli || '', groups: groups });
+    }
+    const groups = [];
+    const seen = new Set();
+    for (const id of set.songIds || []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const sg = Store.getSong(id);
+      if (!sg) continue;
+      const sgGroups = ppSlideGroups(sg, ppArrFor(sg, opts.arrs), opts);
+      if (!sgGroups.length) continue;
+      if (opts.title) groups.push({ name: 'Title', slides: [sg.title] });
+      for (const g of sgGroups) groups.push(g);
+    }
+    if (!groups.length) return '';
+    return global.Pro6.buildPresentation({ title: set.name, author: '', groups: groups });
+  }
   function openPPHelp() {
     openDialog('Как импортировать в ProPresenter', [
       h('ol', { class: 'pp-help' },
-        h('li', null, 'В ProPresenter 7: File → Import → Text… (или перетащите .txt в окно презентаций).'),
-        h('li', null, 'Пустая строка в файле = новый слайд. Имя файла станет названием презентации — поэтому файл называется как список или песня.'),
+        h('li', null, 'Основной файл — .pro6: в ProPresenter File → Import, выберите файл (или перетащите в библиотеку). Группы Verse/Chorus/Bridge и порядок аранжировки уже внутри, название, автор и номер CCLI песни — тоже.'),
+        h('li', null, 'Если .pro6 импортировался пустым — скачайте запасной .txt: File → Import → Text…, пустая строка = новый слайд. И напишите, какая у вас версия ProPresenter: генератор .pro6 подправим под неё.'),
         h('li', null, 'В файле только слова, без аккордов и пометок. Аккорды и структура с подсказками — отдельно: ⋯ песни → «Скачать .txt с аккордами» и «Обзор структуры» → «Скачать .txt».'),
         h('li', null, 'Общий файл служения: песни идут по порядку списка, каждая начинается титульным слайдом. Если у песни несколько аранжировок, в окне экспорта выберите нужную (по умолчанию основная). Шаг с повтором ×N даёт N одинаковых слайдов, а одинаковые слайды подряд из соседних шагов и пустые слайды в файл не попадают.'),
         h('li', null, 'Шрифт, фон и размер текста задаются темой в ProPresenter; слайды придут без оформления.')
@@ -265,13 +310,17 @@
     const songs = set ? (set.songIds || []).map(id => Store.getSong(id)) : [song];
     const rebuild = () => {
       const text = set ? ppSetText(set, st) : ppSongText(song, { cues: st.cues, title: st.title, arr: ppArrFor(song, st.arrs) });
-      const n = text.split('\n\n').filter(x => x.trim()).length;
+      const slides = text.split('\n\n').filter(x => x.trim());
+      const n = slides.length;
       const segOpt = (val, onPick) => h('div', { class: 'seg' },
         h('button', { type: 'button', class: !val ? 'on' : '', onclick: () => onPick(false) }, 'Выкл'),
         h('button', { type: 'button', class: val ? 'on' : '', onclick: () => onPick(true) }, 'Вкл'));
       const arrBlock = ppArrBlock(songs, st, rebuild);
-      openDialog('Слайды для ProPresenter', [
-        h('p', { class: 'pp-info' }, (set ? 'Список «' + set.name + '»: ' : '') + (n ? n + ' ' + plural(n, 'слайд', 'слайда', 'слайдов') : 'пока нет слов') + '. Пустая строка между слайдами — в ProPresenter это новый слайд. В файле только слова, без аккордов.'),
+      openDialog('Презентация для ProPresenter', [
+        h('p', { class: 'pp-info' }, (set ? 'Список «' + set.name + '»: ' : '') + (n ? n + ' ' + plural(n, 'слайд', 'слайда', 'слайдов') : 'пока нет слов') + '. Только слова, без аккордов. Скачайте .pro6 и импортируйте в ProPresenter: File → Import.'),
+        n ? h('div', { class: 'pp-preview', 'aria-label': 'Превью слайдов' },
+          slides.slice(0, 24).map(slide =>
+            h('div', { class: 'pp-slide' }, slide.split('\n').map(line => h('div', null, line))))) : null,
         arrBlock,
         h('div', { class: 'pp-opt' }, h('div', null,
             h('div', { class: 'pp-opt-t' }, 'Подсказки в шапке слайда'),
@@ -283,10 +332,16 @@
           segOpt(st.title, v => { st.title = v; rebuild(); })),
         h('div', { class: 'dialog-row' },
           h('button', { class: 'btn primary', onclick: () => {
+            const xml = ppPro6(song, set, st);
+            if (!xml) { toast('Нет слов для слайдов'); return; }
+            download(set ? safeName(set.name) + '.pro6' : safeName(song.title) + '.pro6', xml, 'application/xml;charset=utf-8');
+            toast('Презентация .pro6 сохранена — импортируйте в ProPresenter');
+          } }, icon('download'), 'Скачать .pro6'),
+          h('button', { class: 'btn', onclick: () => {
             if (!text.trim()) { toast('Нет слов для слайдов'); return; }
             download(set ? safeName(set.name) + '.txt' : safeName(song.title) + '.txt', text);
-            toast('Файл слайдов сохранён');
-          } }, icon('download'), 'Скачать .txt')
+            toast('Запасной .txt сохранён');
+          } }, 'Запасной .txt')
         ),
         h('div', { class: 'dialog-row' },
           h('button', { class: 'btn ghost', onclick: openPPHelp }, icon('info'), 'Как импортировать')
