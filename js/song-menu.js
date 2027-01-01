@@ -288,7 +288,7 @@
       menuRow('music', 'Аппликатуры аккордов', 'Клавиши пианино для каждого аккорда', () => openChordShapes(song))
     ];
     const files = [
-      menuRow('download', 'Слайды для ProPresenter', 'Шаг структуры = слайд · .txt', () => openPPExportDialog(song, null)),
+      menuRow('download', 'Слайды для ProPresenter', 'Презентация .pro6 с превью · запасной .txt', () => openPPExportDialog(song, null)),
       menuRow('printer', 'Печать с аккордами', '', () => printSong(song, true), { chev: false }),
       menuRow('printer', 'Печать без аккордов', '', () => printSong(song, false), { chev: false }),
       menuRow('printer', 'Печать партии', (song.parts || []).length ? (song.parts || []).map(p => p.instrument).join(', ').slice(0, 48) : 'партий пока нет', () => openPrintPartDialog(song.id)),

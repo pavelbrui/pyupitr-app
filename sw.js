@@ -20,6 +20,8 @@ const ASSETS = [
   './js/audio-engine.js',
   './js/pad-engine.js',
   './js/chord-shapes.js',
+  './js/pro6.js',
+  './js/report.js',
   './js/export-pp.js',
   './js/structure-ui.js',
   './js/voice-ui.js',

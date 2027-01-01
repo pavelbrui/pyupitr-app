@@ -1219,3 +1219,11 @@ button.set-note-line:active { color: var(--text); }
 .part-chip:active, .arr-chip:active, .note-btn:active, .cue-opt:active { transform: scale(.97); }
 .prof-opt:active, .cue-line:active { transform: scale(.99); }
 .audio-play:active { transform: scale(.94); }
+
+/* Превью слайдов ProPresenter и отчёт CCLI (v1.3.7) */
+.pp-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 300px; overflow-y: auto; margin: 0 0 12px; padding: 2px; }
+.pp-slide { background: #05070a; color: #f4f6fa; border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 12px; padding: 14px 10px; text-align: center; font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; justify-content: center; min-height: 92px; }
+html[data-theme="day"] .pp-slide { background: #10141c; }
+.report-seg { display: flex; margin: 0 0 12px; }
+.report-seg button { flex: 1; min-height: 44px; }
+.report-miss { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }

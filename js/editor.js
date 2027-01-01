@@ -32,7 +32,7 @@
     ui.layer = {
       type: 'edit', step: 'paste', songId: songId,
       text: song.body,
-      meta: { title: song.title, author: song.author, key: song.key, capo: song.capo, tempo: song.tempo, strum: song.strum || '', tags: (song.tags || []).slice() }
+      meta: { title: song.title, author: song.author, ccli: song.ccli || '', key: song.key, capo: song.capo, tempo: song.tempo, strum: song.strum || '', tags: (song.tags || []).slice() }
     };
     renderLayer();
   }
@@ -379,6 +379,7 @@
     layer.meta = {
       title: meta.title || prev.title || '',
       author: meta.author || prev.author || '',
+      ccli: meta.meta.ccli || prev.ccli || '',
       key: key || prev.key || '',
       capo: meta.meta.capo ? Math.min(12, Math.max(0, parseInt(meta.meta.capo, 10) || 0)) : (prev.capo || 0),
       tempo: meta.meta.tempo ? (parseInt(meta.meta.tempo, 10) || prev.tempo || 0) : (prev.tempo || 0),
@@ -403,6 +404,8 @@
     titleInput.addEventListener('input', () => { meta.title = titleInput.value; });
     const authorInput = h('input', { type: 'text', value: meta.author, placeholder: 'Автор / исполнитель', maxlength: 90 });
     authorInput.addEventListener('input', () => { meta.author = authorInput.value; });
+    const ccliInput = h('input', { type: 'text', value: meta.ccli || '', placeholder: 'Например, 1234567', maxlength: 40, inputmode: 'numeric', autocomplete: 'off' });
+    ccliInput.addEventListener('input', () => { meta.ccli = ccliInput.value; });
 
     const keySel = h('select', { 'aria-label': 'Тональность' });
     keySel.append(h('option', { value: '' }, 'не указана'));
@@ -468,6 +471,8 @@
       h('div', { class: 'note' }, h('b', null, 'Распознано: '), recog.join(' · ') + '.' + (cleaned.length ? ' ' + cleaned.join(' · ').replace(/^./, c => c.toUpperCase()) + '.' : '')),
       h('label', { class: 'field' }, h('span', null, 'Название'), titleInput),
       h('label', { class: 'field' }, h('span', null, 'Автор / исполнитель'), authorInput),
+      h('label', { class: 'field' }, h('span', null, 'Номер CCLI (необязательно)'), ccliInput,
+        h('div', { class: 'help' }, 'Для отчёта «что играли» (меню ⋯ → «Отчётность») и файла .pro6. Если номера нет — оставьте пустым')),
       h('div', { class: 'field-row' },
         h('label', { class: 'field' }, h('span', null, 'Тональность'), keySel),
         h('label', { class: 'field' }, h('span', null, 'Каподастр'), capoSel),
@@ -500,7 +505,7 @@
     const tags = Store.normalizeTags(meta.tags || []);
     const rawText = String(layer.text || '');
     const data = {
-      title: title, author: String(meta.author || '').trim(), key: key, currentKey: key,
+      title: title, author: String(meta.author || '').trim(), ccli: String(meta.ccli || '').replace(/\s+/g, '').trim(), key: key, currentKey: key,
       capo: Number(meta.capo) || 0, tempo: Number(meta.tempo) || 0, strum: String(meta.strum || '').trim(), tags: tags, body: body,
       raw: rawText, rawNotation: layer.notation === 'en' ? 'en' : 'ru', parserVersion: Parser.VERSION,
       source: meta.url || ''

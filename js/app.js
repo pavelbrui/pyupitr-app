@@ -333,7 +333,8 @@
   HomeMenu.bind({ $: $, h: h, icon: icon, clear: clear, toast: toast, download: download, openDialog: openDialog, closeDialog: closeDialog,
     APP_VERSION: APP_VERSION, S: S, Store: Store, ui: ui, renderHome: renderHome, openSettings: openSettings,
     menuRow: menuRow, menuGroup: menuGroup, accountMenuSub: accountMenuSub, openAccount: openAccount,
-    addDemoSongsFromMenu: addDemoSongsFromMenu, importSongFileFromMenu: importSongFileFromMenu });
+    addDemoSongsFromMenu: addDemoSongsFromMenu, importSongFileFromMenu: importSongFileFromMenu,
+    plural: plural, todayStr: todayStr, fmtLong: fmtLong });
   // Главный экран получает зависимости приложения явно (js/sets-home.js).
   SetsHome.bind({ $: $, h: h, icon: icon, clear: clear, toast: toast, plural: plural, todayStr: todayStr, fmtShort: fmtShort,
     fmtLong: fmtLong, fmtRel: fmtRel, fmtDateWd: fmtDateWd, pad2: pad2, openDialog: openDialog, closeDialog: closeDialog,
